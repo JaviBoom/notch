@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Notch" Width="580" Height="540" WindowStyle="None" ResizeMode="NoResize"
+        Title="Notch" Width="580" Height="56" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
         ShowActivated="False" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="White">
   <Window.Resources>

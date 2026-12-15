@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.8.0)
+## Estado (15 dic 2026, v0.9.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -11,6 +11,11 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Pendientes en las issues.
 
 ## Cómo va
+
+- La isla (`Avisar`) sale en el sitio de la música un par de segundos: canción nueva, volumen, brillo, cargador y cambio de salida de audio. Volumen, brillo y salida llegan por avisos de Windows, sin preguntar cada poco.
+- El cartel de volumen y brillo de Windows se deja minimizado mientras nuestra barra se ve (`CartelDeWindows`), para que no salga repetido. Vuelve a pantalla completa y al cerrar Notch; si se mata el proceso a la fuerza no, hasta abrirlo otra vez. Ese cartel también lo usa Windows para otras cosas, como el modo avión.
+- Pulsar una notificación trae la ventana de su programa, o lo abre, y la borra. No puede ir al chat concreto: Windows no lo permite desde otro programa.
+- Gasto (15 dic, de un núcleo): 0,2 % sin animaciones, 3-4 % cargando y con música, que es el peor caso. Lo caro es repintar: los paneles van en otra ventana, las barritas cambian a saltos sin animación y el brillo de la pila es una pasada suelta cada 8 s. Una animación que no termina obliga a repintar aunque no se mueva nada.
 
 - `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en el clic derecho de la parte derecha.
 - Estilo de los iconos, decidido por Javier: limpio, sin placas ni sombras, y que funcione por encima de todo.

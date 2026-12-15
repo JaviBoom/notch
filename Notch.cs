@@ -41,8 +41,8 @@ class Notch
     static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5);
     static readonly CultureInfo Es = new CultureInfo("es-ES");
 
-    readonly Window win;
-    readonly IntPtr ventana;
+    readonly Window win, winPaneles;
+    readonly IntPtr ventana, ventanaPaneles;
     readonly Border musica, sistema, caratula, caratulaMini, linea;
     readonly TextBlock titulo, tituloMini, artista, artistaMini, llevas, total, sinCaratula;
     readonly Button anterior, pausa, pausaMini, siguiente, silencio, silencioSistema;
@@ -156,6 +156,7 @@ class Notch
             Win32.SetForegroundWindow(ventana); // si no, el menú no se cierra al hacer clic fuera
             El<MenuItem>("Inicio").IsChecked = Registry.GetValue(ClaveInicio, "Notch", null) != null;
         };
+        Application.Current.Exit += (o, e) => Win32.CartelDeWindows(true);
         El<MenuItem>("Cerrar").Click += (o, e) => Application.Current.Shutdown();
         El<MenuItem>("Inicio").Click += (o, e) =>
         {
@@ -165,9 +166,18 @@ class Notch
                 using (var k = Registry.CurrentUser.OpenSubKey(ClaveInicio.Substring(18), true)) k.DeleteValue("Notch", false);
         };
 
+        // Los paneles van en otra ventana: Windows copia la ventana entera en cada fotograma, y así las barritas solo mueven la tira de abajo
+        var fondo = new Grid();
+        foreach (var p in paneles.Values) { ((Grid)p.Parent).Children.Remove(p); fondo.Children.Add(p); }
+        winPaneles = new Window
+        {
+            Title = "Notch paneles", Width = win.Width, Height = 540, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = null,
+            Topmost = true, ShowInTaskbar = false, ShowActivated = false, FontFamily = win.FontFamily, Foreground = win.Foreground, Resources = win.Resources, Content = fondo
+        };
         ventana = new WindowInteropHelper(win).EnsureHandle();
+        ventanaPaneles = new WindowInteropHelper(winPaneles).EnsureHandle();
         // No roba el foco al hacer clic ni sale en Alt+Tab
-        Win32.SetWindowLong(ventana, -20, Win32.GetWindowLong(ventana, -20) | 0x08000000 | 0x80);
+        foreach (var h in new[] { ventana, ventanaPaneles }) Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x08000000 | 0x80);
 
         El<MenuItem>("Iconos").IsChecked = iconosPropios;
         El<MenuItem>("Iconos").Click += (o, e) =>
@@ -177,7 +187,7 @@ class Notch
         };
 
         // Lee al momento cuando se abre o cierra algo, y cada pocos segundos por si acaso
-        espejo.Cambio += () => { Win32.Enganchar(ventana); despierta.Set(); };
+        espejo.Cambio += () => { Enganchar(); despierta.Set(); };
         new Thread(() =>
         {
             int fallos = 0;
@@ -202,7 +212,7 @@ class Notch
         // Al cambiar de ventana es cuando la barra de Windows se adelanta: medio segundo vigilando muy seguido
         int quedan = 0;
         var vigia = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(10) };
-        Action subir = () => { Win32.Enganchar(ventana); espejo.Subir(); };
+        Action subir = () => { Enganchar(); espejo.Subir(); };
         vigia.Tick += (o, e) => { subir(); if (--quedan <= 0) vigia.Stop(); };
         alCambiarVentana = (a, b, c, d, e, f, g) => { subir(); quedan = 50; vigia.Start(); };
         Win32.SetWinEventHook(3, 3, IntPtr.Zero, alCambiarVentana, 0, 0, 0); // otra ventana delante
@@ -223,17 +233,18 @@ class Notch
     void Tic()
     {
         if (tic % 5 == 0) LeerMusica();
-        if (tic % 10 == 0) { LeerReloj(); Colocar(); }
+        if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible); }
+        if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
         if (tic % (enchufado ? 30 : 100) == 0) LeerAvisos();
         tic++;
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
-        Win32.Enganchar(ventana);
+        Enganchar();
         bool ver = barra != null && !Win32.PantallaCompleta();
-        if (ver && !win.IsVisible) { Colocar(); win.Show(); }
-        else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
+        if (ver && !win.IsVisible) { Colocar(); win.Show(); winPaneles.Show(); }
+        else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); winPaneles.Hide(); Win32.CartelDeWindows(true); }
         espejo.Mostrar(ver && iconosPropios && !barra.SeOculta);
         if (!ver) return;
         if (islaQue != "" && DateTime.Now > islaHasta) QuitarIsla();
@@ -250,6 +261,8 @@ class Notch
         else if (vistaForzada != Vista.Nada) { Poner(vistaForzada); vistaForzada = Vista.Nada; }
     }
 
+    void Enganchar() { Win32.Enganchar(ventana); Win32.Enganchar(ventanaPaneles); }
+
     void Reiniciar()
     {
         Process.Start(Assembly.GetExecutingAssembly().Location);
@@ -264,6 +277,8 @@ class Notch
         double f = SystemParameters.PrimaryScreenHeight / Win32.GetSystemMetrics(1);
         win.Left = b.Fin * f - win.Width;
         win.Top = b.Abajo * f - win.Height;
+        winPaneles.Left = win.Left;
+        winPaneles.Top = b.Abajo * f - winPaneles.Height;
         double alto = (b.Abajo - b.Arriba) * f;
 
         sistema.Visibility = Visibility.Visible;
@@ -289,7 +304,8 @@ class Notch
     // La música deja su sitio un par de segundos para contar algo. Solo gasta mientras se mueve
     void Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos)
     {
-        if (!win.IsVisible || libre < 150 || vista != Vista.Nada) return;
+        // Si está abierto el panel donde ya se ve eso mismo, sobra
+        if (!win.IsVisible || libre < 150 || vista == Vista.Musica || (vista == Vista.Sonido && que == "volumen") || (vista == Vista.Bateria && que == "brillo")) return;
         islaQue = que;
         islaHasta = DateTime.Now.AddSeconds(segundos);
         El<Border>("IslaImagen").Visibility = icono == null ? Visibility.Visible : Visibility.Collapsed;
@@ -338,6 +354,11 @@ class Notch
         {
             if (e.Role == AudioDeviceRole.Default) win.Dispatcher.BeginInvoke(new Action(() => CambioSalida(e.Id)));
         };
+        Task.Run(() =>
+        {
+            brilloAntes = Pantalla.Brillo();
+            Pantalla.Escuchar(b => win.Dispatcher.BeginInvoke(new Action(() => CambioBrillo(b))));
+        });
     }
 
     void CambioVolumen()
@@ -346,8 +367,20 @@ class Notch
         LeerVolumen();
         // Al conectar unos cascos también cambia el volumen, y ahí interesa más el nombre
         if (antes == volumenAntes || antes == -1 || islaQue == "salida") return;
+        Win32.CartelDeWindows(!win.IsVisible);
         bool mudo = volumenAntes >= 1000;
         Avisar("volumen", El<TextBlock>("IconoVolumen").Text, null, null, mudo ? 0 : volumenAntes, mudo ? "Mudo" : volumenAntes.ToString(), 1.6);
+    }
+
+    int brilloAntes = -1;
+
+    void CambioBrillo(int b)
+    {
+        int antes = brilloAntes;
+        // Con el brillo automático cambia de poco en poco y no hay que contarlo; las teclas van de 10 en 10
+        if (antes != -1 && Math.Abs(b - antes) < 5) return;
+        brilloAntes = b;
+        if (antes != -1 && islaQue != "cargador") Avisar("brillo", "\uE706", null, null, b, b.ToString(), 1.6);
     }
 
     async void CambioSalida(string id)
@@ -428,9 +461,7 @@ class Notch
                 if (suena && !enchufado) alto = 3 + Math.Round(10 * forma[i]); // dibujo fijo
                 if (b.Background != color) b.Background = color;
                 if (alto == b.Height) continue;
-                var a = new DoubleAnimation(alto, TimeSpan.FromMilliseconds(130));
-                Timeline.SetDesiredFrameRate(a, 30);
-                b.BeginAnimation(FrameworkElement.HeightProperty, a);
+                b.Height = alto; // a saltos de una décima: animarlo gasta el doble y apenas se nota
             }
         }
     }
@@ -988,7 +1019,7 @@ class Pila : StackPanel
     readonly Border relleno;
     readonly RectangleGeometry corte, forma;
     readonly System.Windows.Shapes.Rectangle brillo;
-    readonly TranslateTransform paso = new TranslateTransform();
+    readonly TranslateTransform paso = new TranslateTransform(-1000, 0); // fuera, hasta que le toque pasar
     readonly TextBlock[] numeros = new TextBlock[2];
     readonly System.Windows.Shapes.Path[] rayos = new System.Windows.Shapes.Path[2];
     readonly bool conNumero;
@@ -1047,6 +1078,15 @@ class Pila : StackPanel
         corte.Rect = new Rect(0, 0, 0, forma.Rect.Height);
     }
 
+    // Una pasada suelta que acaba: una animación viva obliga a Windows a repintar aunque no se mueva nada
+    public void Brillar()
+    {
+        if (!moviendo) return;
+        var d = new DoubleAnimation(-ancho * 0.5, ancho * 1.6, TimeSpan.FromSeconds(1.5)) { FillBehavior = FillBehavior.Stop };
+        Timeline.SetDesiredFrameRate(d, 20);
+        paso.BeginAnimation(TranslateTransform.XProperty, d);
+    }
+
     public void Pintar(int porcentaje, bool corriente, bool mover)
     {
         if (corriente && cargando == false) Llenar();
@@ -1066,19 +1106,26 @@ class Pila : StackPanel
             var lleno = new Rect(0, 0, ancho * Math.Max(6, porcentaje) / 100, forma.Rect.Height);
             corte.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(lleno, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase() });
         }
-        if (moviendo != mover)
-        {
-            brillo.Visibility = mover ? Visibility.Visible : Visibility.Collapsed;
-            var d = new DoubleAnimation(-ancho * 0.5, ancho * 1.6, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(d, 24);
-            paso.BeginAnimation(TranslateTransform.XProperty, mover ? d : null);
-        }
+        brillo.Visibility = mover ? Visibility.Visible : Visibility.Collapsed;
         nivel = porcentaje; cargando = corriente; moviendo = mover;
     }
 }
 
 static class Pantalla
 {
+    static ManagementEventWatcher vigia;
+
+    public static void Escuchar(Action<int> alCambiar)
+    {
+        try
+        {
+            vigia = new ManagementEventWatcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessEvent");
+            vigia.EventArrived += (o, e) => alCambiar((byte)e.NewEvent["Brightness"]);
+            vigia.Start();
+        }
+        catch (ManagementException) { } // monitor externo: no avisa
+    }
+
     // -1 si no se puede cambiar, como en los monitores externos
     public static int Brillo()
     {
@@ -1190,6 +1237,22 @@ static class Win32
         for (var w = GetWindow(h, 3); w != IntPtr.Zero; w = GetWindow(w, 3))
             if (w == barra) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, quieta); return; }
     }
+
+    // El cartel de volumen y brillo de Windows saldría repetido con el nuestro. Minimizado, Windows lo sigue usando pero no se ve
+    public static void CartelDeWindows(bool mostrar)
+    {
+        int capa;
+        for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "XamlExplorerHostIslandWindow", null)) != IntPtr.Zero;)
+        {
+            if (!GetWindowBand(h, out capa) || capa != 18 || IsIconic(h) != mostrar) continue; // en otras capas está la multitarea
+            ShowWindowAsync(h, mostrar ? 9 : 6);
+            if (mostrar) ShowWindowAsync(h, 0); // que no se quede puesto
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr madre, IntPtr tras, string clase, string titulo);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int como);
 
     public static IntPtr Hija(IntPtr madre, string clase)
     {
