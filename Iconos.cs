@@ -194,10 +194,10 @@ class Iconos
         };
     }
 
-    // "Brave: 2 ventanas en ejecución anclado" -> 2
+    // "Brave: 2 ventanas en ejecución anclado" -> 2. Si hay ventanas acopladas pone "Terminal - 2 ventanas en ejecución y 1 grupo"
     public static int Ventanas(string nombre)
     {
-        var m = Regex.Match(nombre, @": (\d{1,3}) ", RegexOptions.RightToLeft);
+        var m = Regex.Match(nombre, @"(?::| -) (\d{1,3}) ", RegexOptions.RightToLeft);
         return m.Success ? int.Parse(m.Groups[1].Value) : 0;
     }
 
