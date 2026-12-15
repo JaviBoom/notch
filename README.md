@@ -1,0 +1,16 @@
+# Notch
+
+Una pastilla negra arriba de la pantalla, en Windows 11, que enseña la música que está sonando. Al pasar el ratón se abre con la carátula, los controles, el progreso y el volumen.
+
+Funciona con cualquier reproductor que avise a Windows de lo que suena (Spotify, YouTube en el navegador...).
+
+## Uso
+
+    powershell -ExecutionPolicy Bypass -File compilar.ps1
+
+Compila con lo que ya trae Windows y lo abre. No hay que instalar nada.
+
+- Arrastrar para moverlo a un lado.
+- Rueda del ratón encima para el volumen.
+- Clic derecho para centrarlo, abrirlo al encender el PC o cerrarlo.
+- Se esconde sin música, tras 5 minutos en pausa y con algo a pantalla completa.
