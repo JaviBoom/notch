@@ -53,6 +53,11 @@ class Notch
     readonly Pila pila = new Pila(37, 17, true), pilaGrande = new Pila(74, 36, false);
     readonly Dictionary<Vista, Border> zonas = new Dictionary<Vista, Border>(), paneles = new Dictionary<Vista, Border>();
     readonly StackPanel[] barras;
+    readonly Border isla;
+    string islaQue = "";
+    DateTime islaHasta;
+    double libre;
+    int volumenAntes = -1;
     readonly Random azar = new Random();
     double pico = 0.1;
     volatile bool enchufado; // las animaciones continuas solo van con el cargador puesto
@@ -95,6 +100,7 @@ class Notch
             zonas[v].MouseEnter += (o, e) => encimaDesde = DateTime.Now;
             zonas[v].MouseLeftButtonUp += (o, e) => encimaDesde = DateTime.MinValue; // con un clic sale sin esperar
         }
+        isla = El<Border>("Isla");
         zonas[Vista.Bateria].Child = pila;
         El<Border>("Escritorio").MouseLeftButtonUp += (o, e) =>
         {
@@ -204,6 +210,7 @@ class Notch
         El<Border>("Escritorio").MouseLeftButtonDown += (o, e) => { quedan = 80; vigia.Start(); };
 
         Win32.BajarBarra();
+        EscucharSonido();
 
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
@@ -216,7 +223,8 @@ class Notch
     void Tic()
     {
         if (tic % 5 == 0) LeerMusica();
-        if (tic % 10 == 0) { LeerReloj(); LeerVolumen(); Colocar(); }
+        if (tic % 10 == 0) { LeerReloj(); Colocar(); }
+        if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
         if (tic % (enchufado ? 30 : 100) == 0) LeerAvisos();
         tic++;
@@ -228,6 +236,7 @@ class Notch
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
         espejo.Mostrar(ver && iconosPropios && !barra.SeOculta);
         if (!ver) return;
+        if (islaQue != "" && DateTime.Now > islaHasta) QuitarIsla();
         MoverBarras();
 
         var ahora = DateTime.Now;
@@ -262,11 +271,12 @@ class Notch
         sistema.Width = (b.Fin - b.Sistema) * f;
         if (sistema.Background == null) PintarFondo();
 
-        double libre = (b.Bandeja - b.Iconos) * f - 16;
+        libre = (b.Bandeja - b.Iconos) * f - 16;
         musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
         musica.MaxWidth = Math.Max(0, libre);
         musica.Height = alto - 8;
-        musica.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
+        musica.Margin = isla.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
+        isla.Height = musica.Height;
     }
 
     void PintarIconos()
@@ -274,6 +284,83 @@ class Notch
         var b = barra;
         if (b == null || !iconosPropios) return;
         espejo.Pintar(b, SystemParameters.PrimaryScreenHeight / Win32.GetSystemMetrics(1), conAvisos);
+    }
+
+    // La música deja su sitio un par de segundos para contar algo. Solo gasta mientras se mueve
+    void Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos)
+    {
+        if (!win.IsVisible || libre < 150 || vista != Vista.Nada) return;
+        islaQue = que;
+        islaHasta = DateTime.Now.AddSeconds(segundos);
+        El<Border>("IslaImagen").Visibility = icono == null ? Visibility.Visible : Visibility.Collapsed;
+        El<Border>("IslaImagen").Background = caratulaMini.Background;
+        El<TextBlock>("IslaIcono").Visibility = icono != null ? Visibility.Visible : Visibility.Collapsed;
+        El<TextBlock>("IslaIcono").Text = icono ?? "";
+        Escribir("IslaTitulo", texto);
+        Escribir("IslaDetalle", detalle);
+        Escribir("IslaValor", valor);
+        El<Border>("IslaVacio").Visibility = nivel < 0 ? Visibility.Collapsed : Visibility.Visible;
+        El<Border>("IslaNivel").Width = 130 * Math.Max(0, nivel) / 100.0;
+
+        var dentro = El<StackPanel>("IslaDentro");
+        dentro.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Estirar(Math.Min(Math.Min(libre, 300), dentro.DesiredSize.Width), true);
+    }
+
+    void Escribir(string donde, string texto)
+    {
+        var t = El<TextBlock>(donde);
+        t.Text = texto ?? "";
+        t.Visibility = string.IsNullOrEmpty(texto) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void Estirar(double ancho, bool si)
+    {
+        double de = isla.Opacity > 0 ? isla.ActualWidth : 46;
+        var a = new DoubleAnimation(de, ancho, TimeSpan.FromMilliseconds(si ? 380 : 200)) { EasingFunction = si ? (EasingFunctionBase)new BackEase { Amplitude = 0.35 } : new QuinticEase() };
+        isla.BeginAnimation(FrameworkElement.WidthProperty, a);
+        isla.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(si ? 1 : 0, TimeSpan.FromMilliseconds(si ? 120 : 200)));
+        musica.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(si ? 0 : 1, TimeSpan.FromMilliseconds(si ? 120 : 260)));
+    }
+
+    void QuitarIsla()
+    {
+        if (islaQue == "") return;
+        islaQue = "";
+        Estirar(46, false);
+    }
+
+    // Windows avisa cuando cambia el volumen o la salida: no hace falta preguntar cada poco
+    void EscucharSonido()
+    {
+        Audio.Escuchar(() => win.Dispatcher.BeginInvoke(new Action(CambioVolumen)));
+        MediaDevice.DefaultAudioRenderDeviceChanged += (o, e) =>
+        {
+            if (e.Role == AudioDeviceRole.Default) win.Dispatcher.BeginInvoke(new Action(() => CambioSalida(e.Id)));
+        };
+    }
+
+    void CambioVolumen()
+    {
+        int antes = volumenAntes;
+        LeerVolumen();
+        // Al conectar unos cascos también cambia el volumen, y ahí interesa más el nombre
+        if (antes == volumenAntes || antes == -1 || islaQue == "salida") return;
+        bool mudo = volumenAntes >= 1000;
+        Avisar("volumen", El<TextBlock>("IconoVolumen").Text, null, null, mudo ? 0 : volumenAntes, mudo ? "Mudo" : volumenAntes.ToString(), 1.6);
+    }
+
+    async void CambioSalida(string id)
+    {
+        Audio.Escuchar(() => win.Dispatcher.BeginInvoke(new Action(CambioVolumen)));
+        LeerVolumen();
+        if (string.IsNullOrEmpty(id)) return;
+        try
+        {
+            var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
+            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, null, 2.8);
+        }
+        catch (Exception) { } // se ha desconectado mientras se leía
     }
 
     // Copia el color de la barra a los dos lados, porque cambia con el fondo de pantalla
@@ -292,6 +379,7 @@ class Notch
     void Poner(Vista v)
     {
         if (v == vista) return;
+        if (v != Vista.Nada) QuitarIsla();
         vista = v;
         if (v == Vista.Nada) { mesVisto = 0; PintarMes(); }
         if (v == Vista.Avisos) LeerAvisos();
@@ -326,7 +414,7 @@ class Notch
     // Siguen el volumen de lo que suena. El reparto entre barras es al azar, con las del centro más altas
     void MoverBarras()
     {
-        bool suena = sonando && musica.IsVisible;
+        bool suena = sonando && musica.IsVisible && islaQue == "";
         double nivel = suena && enchufado ? Audio.Nivel() : 0;
         pico = Math.Max(0.05, Math.Max(nivel, pico * 0.99)); // para que también se muevan con la música baja
         double[] forma = { 0.55, 0.85, 1, 0.8, 0.5 };
@@ -460,11 +548,14 @@ class Notch
 
         Win32.Energia e;
         bool hay = Win32.GetSystemPowerStatus(out e) && (e.Bateria & 128) == 0 && e.Porcentaje <= 100; // el sobremesa no tiene
+        bool antes = enchufado;
         enchufado = e.Corriente != 0;
         zonas[Vista.Bateria].Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
         if (hay)
         {
             bool corriente = e.Corriente == 1;
+            if (tic > 20 && antes != enchufado) // en los primeros segundos no ha cambiado nada: es que se acaba de leer
+                Avisar("cargador", corriente ? "\uE945" : "\uE83F", corriente ? "Cargando" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
             pila.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100); // llena, se para
             pilaGrande.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100 && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
@@ -521,10 +612,12 @@ class Notch
         }
         catch (Exception) { } // notificación sin texto
         var hora = n.CreationTime.LocalDateTime;
-        return new[] { app, linea1, linea2, hora.ToString(hora.Date == DateTime.Today ? "H:mm" : "d MMM", Es), n.Id.ToString() };
+        return new[] { app, linea1, linea2, hora.ToString(hora.Date == DateTime.Today ? "H:mm" : "d MMM", Es), n.Id.ToString(), IdAplicacion(n) };
     }
 
     uint[] idsAvisos = new uint[0];
+    string[][] ultimosAvisos = new string[0][];
+    readonly HashSet<string> desplegados = new HashSet<string>();
 
     // De una en una: ClearNotifications solo funciona en aplicaciones de la tienda
     void Borrar(uint[] ids)
@@ -545,28 +638,61 @@ class Notch
         El<Border>("Avisos").Visibility = avisos.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         El<TextBlock>("NumAvisos").Text = avisos.Length > 9 ? "9+" : avisos.Length.ToString();
 
-        var gris = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xA6));
+        ultimosAvisos = avisos;
         var lista = El<StackPanel>("ListaAvisos");
         lista.Children.Clear();
-        if (avisos.Length == 0) lista.Children.Add(new TextBlock { Text = "No hay nada nuevo", FontSize = 12, Foreground = gris, Margin = new Thickness(0, 4, 0, 2) });
-        foreach (var a in avisos.Take(6))
+        if (avisos.Length == 0) lista.Children.Add(new TextBlock { Text = "No hay nada nuevo", FontSize = 12, Foreground = Gris, Margin = new Thickness(8, 4, 0, 2) });
+        // Juntas las del mismo programa, con la más reciente a la vista
+        foreach (var grupo in avisos.GroupBy(a => a[5] + a[0]))
         {
-            var arriba = new DockPanel();
-            var hora = new TextBlock { Text = a[3], FontSize = 11, Foreground = gris, Margin = new Thickness(8, 0, 4, 0) };
-            DockPanel.SetDock(hora, Dock.Right);
-            uint id = uint.Parse(a[4]);
-            var quitar = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20, ToolTip = "Borrar" };
-            quitar.Click += (o, e) => Borrar(new[] { id });
-            System.Windows.Automation.AutomationProperties.SetName(quitar, "Borrar " + a[1]);
-            DockPanel.SetDock(quitar, Dock.Right);
-            arriba.Children.Add(quitar);
-            arriba.Children.Add(hora);
-            arriba.Children.Add(new TextBlock { Text = string.Join(" · ", a.Take(2).Where(t => t != "")), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            var fila = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
-            fila.Children.Add(arriba);
-            if (a[2] != "") fila.Children.Add(new TextBlock { Text = a[2], FontSize = 12, Foreground = gris, Margin = new Thickness(0, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis });
-            lista.Children.Add(fila);
+            string cual = grupo.Key;
+            int cuantas = grupo.Count();
+            bool abierto = cuantas > 1 && desplegados.Contains(cual);
+            if (cuantas > 1)
+            {
+                var cabecera = new Button { Style = (Style)win.FindResource("Texto"), Content = grupo.First()[0] + " · " + (abierto ? "ver menos" : "ver las " + cuantas), FontSize = 11, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1, 4, 0, -4) };
+                cabecera.Click += (o, e) => Desplegar(cual);
+                lista.Children.Add(cabecera);
+            }
+            foreach (var a in grupo.Take(abierto ? 20 : 1)) lista.Children.Add(FilaAviso(a, cuantas > 1, abierto));
         }
+    }
+
+    static readonly Brush Gris = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xA6));
+
+    void Desplegar(string cual)
+    {
+        if (!desplegados.Remove(cual)) desplegados.Add(cual);
+        avisosPintados = null;
+        PintarAvisos(ultimosAvisos);
+    }
+
+    // Al pulsarla abre el programa del que viene, como las de Windows
+    Border FilaAviso(string[] a, bool enGrupo, bool entera)
+    {
+        uint id = uint.Parse(a[4]);
+        var arriba = new DockPanel();
+        var hora = new TextBlock { Text = a[3], FontSize = 11, Foreground = Gris, Margin = new Thickness(8, 0, 4, 0) };
+        DockPanel.SetDock(hora, Dock.Right);
+        var quitar = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20, ToolTip = "Borrar" };
+        quitar.Click += (o, e) => Borrar(new[] { id });
+        System.Windows.Automation.AutomationProperties.SetName(quitar, "Borrar " + a[1]);
+        DockPanel.SetDock(quitar, Dock.Right);
+        arriba.Children.Add(quitar);
+        arriba.Children.Add(hora);
+        arriba.Children.Add(new TextBlock { Text = string.Join(" · ", a.Skip(enGrupo ? 1 : 0).Take(enGrupo ? 1 : 2).Where(t => t != "")), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        var dentro = new StackPanel();
+        dentro.Children.Add(arriba);
+        if (a[2] != "") dentro.Children.Add(new TextBlock { Text = a[2], FontSize = 12, Foreground = Gris, Margin = new Thickness(0, 0, 4, 0), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = entera ? 160 : 50 });
+        var fila = new Border { Style = (Style)win.FindResource("Zona"), Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(8, 4, 4, 5), Child = dentro };
+        fila.MouseLeftButtonUp += (o, e) =>
+        {
+            abiertoHasta = DateTime.MinValue;
+            Poner(Vista.Nada);
+            Aplicacion.Abrir(a[5]);
+            Borrar(new[] { id });
+        };
+        return fila;
     }
 
     static string Mayuscula(string s) { return char.ToUpper(s[0], Es) + s.Substring(1); }
@@ -643,6 +769,7 @@ class Notch
             string nueva = datos.Title + "|" + datos.Artist;
             if (nueva != cancion)
             {
+                bool otra = cancion != "" && sonando;
                 cancion = nueva;
                 titulo.Text = tituloMini.Text = datos.Title;
                 artista.Text = datos.Artist;
@@ -650,6 +777,7 @@ class Notch
                 intentosCaratula = 6; // la carátula suele llegar un poco después que el título
                 artistaMini.Text = datos.Artist;
                 artistaMini.Visibility = string.IsNullOrEmpty(datos.Artist) ? Visibility.Collapsed : Visibility.Visible;
+                if (otra) Avisar("cancion", null, datos.Title, datos.Artist, -1, null, 3);
             }
             if (intentosCaratula > 0)
             {
@@ -727,6 +855,7 @@ class Notch
     {
         Brush fondo = img == null ? (Brush)new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)) : new ImageBrush(img) { Stretch = Stretch.UniformToFill };
         caratula.Background = caratulaMini.Background = fondo;
+        if (islaQue == "cancion") El<Border>("IslaImagen").Background = fondo;
         color = img == null ? Brushes.White : new SolidColorBrush(Destacado((BitmapSource)img));
         sinCaratula.Visibility = img == null ? Visibility.Visible : Visibility.Hidden;
     }
@@ -754,6 +883,7 @@ class Notch
         {
             float n; bool m;
             v.GetMasterVolumeLevelScalar(out n); v.GetMute(out m);
+            volumenAntes = (int)Math.Round(n * 100) + (m ? 1000 : 0);
             sincronizando = true;
             try { foreach (var x in volumenes) { if (!x.IsMouseCaptured) x.Value = Math.Round(n * 100); x.Opacity = m ? 0.4 : 1; } }
             finally { sincronizando = false; }
@@ -1126,6 +1256,29 @@ static class Audio
         catch (COMException) { } // se acaba de desconectar
     }
 
+    static IAudioEndpointVolume escuchado;
+    static OyenteVolumen oyente;
+
+    // Avisa, desde otro hilo, cada vez que cambia el volumen de la salida activa. Hay que repetirlo al cambiar de salida
+    public static void Escuchar(Action alCambiar)
+    {
+        if (escuchado != null)
+        {
+            try { escuchado.UnregisterControlChangeNotify(oyente); } catch (COMException) { } // ya no está conectada
+            Marshal.ReleaseComObject(escuchado);
+            escuchado = null;
+        }
+        oyente = new OyenteVolumen { AlCambiar = alCambiar };
+        Usar(v =>
+        {
+            v.RegisterControlChangeNotify(oyente);
+            // Abrir suelta lo suyo al acabar: se coge otra referencia para que siga vivo
+            var p = Marshal.GetIUnknownForObject(v);
+            escuchado = (IAudioEndpointVolume)Marshal.GetObjectForIUnknown(p);
+            Marshal.Release(p);
+        });
+    }
+
     // Lo fuerte que suena ahora mismo, de 0 a 1
     public static double Nivel()
     {
@@ -1186,11 +1339,24 @@ interface IAudioMeterInformation
     void GetPeakValue(out float n);
 }
 
+[ComImport, Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolumeCallback
+{
+    [PreserveSig] int OnNotify(IntPtr datos);
+}
+
+[ComVisible(true)]
+public class OyenteVolumen : IAudioEndpointVolumeCallback
+{
+    internal Action AlCambiar;
+    int IAudioEndpointVolumeCallback.OnNotify(IntPtr datos) { AlCambiar(); return 0; }
+}
+
 [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IAudioEndpointVolume
 {
-    void RegisterControlChangeNotify(IntPtr n);
-    void UnregisterControlChangeNotify(IntPtr n);
+    void RegisterControlChangeNotify(IAudioEndpointVolumeCallback n);
+    void UnregisterControlChangeNotify(IAudioEndpointVolumeCallback n);
     void GetChannelCount(out int n);
     void SetMasterVolumeLevel(float db, [MarshalAs(UnmanagedType.LPStruct)] Guid g);
     void SetMasterVolumeLevelScalar(float n, [MarshalAs(UnmanagedType.LPStruct)] Guid g);

@@ -267,6 +267,28 @@ static class Aplicacion
         return id == "" ? "" : "Appid: " + id;
     }
 
+    // Trae su ventana si ya está abierto; si no, lo abre
+    public static void Abrir(string id)
+    {
+        if (!id.StartsWith("Appid: ")) return;
+        var hallada = IntPtr.Zero;
+        EnumWindows((h, l) =>
+        {
+            if (!IsWindowVisible(h) || DeVentana(h) != id) return true;
+            hallada = h; // van de delante a atrás: la primera es la última que se usó
+            return false;
+        }, IntPtr.Zero);
+        if (hallada == IntPtr.Zero) { System.Diagnostics.Process.Start("explorer.exe", @"shell:AppsFolder\" + id.Substring(7)); return; }
+        if (IsIconic(hallada)) ShowWindow(hallada, 9);
+        Win32.SetForegroundWindow(hallada);
+    }
+
+    delegate bool PorVentana(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(PorVentana f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
+
     static string DePropiedades(IntPtr h)
     {
         IPropertyStore almacen = null;
