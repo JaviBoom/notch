@@ -51,7 +51,9 @@ class Notch
     bool sonando, pideCalendario, enAviso;
     int bateria = -1, mesVisto;
     bool? enchufado;
-    string mesPintado;
+    string mesPintado, medido;
+    double anchoPastilla, ancho;
+    bool tituloFijo = (int)(Registry.GetValue(ClaveNotch, "TituloFijo", 1) ?? 1) == 1;
 
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
@@ -117,6 +119,12 @@ class Notch
             Win32.SetForegroundWindow(new WindowInteropHelper(win).Handle); // si no, el menú no se cierra al hacer clic fuera
             El<MenuItem>("Inicio").IsChecked = Registry.GetValue(ClaveInicio, "Notch", null) != null;
         };
+        El<MenuItem>("Fijo").IsChecked = tituloFijo;
+        El<MenuItem>("Fijo").Click += (o, e) =>
+        {
+            tituloFijo = El<MenuItem>("Fijo").IsChecked;
+            Registry.SetValue(ClaveNotch, "TituloFijo", tituloFijo ? 1 : 0);
+        };
         El<MenuItem>("Centrar").Click += (o, e) => { Colocar(Centro()); GuardarX(); };
         El<MenuItem>("Cerrar").Click += (o, e) => Application.Current.Shutdown();
         El<MenuItem>("Inicio").Click += (o, e) =>
@@ -168,33 +176,58 @@ class Notch
         bool ocupado = menu.IsOpen || Mouse.Captured != null;
         bool encima = pastilla.IsMouseOver && (DateTime.Now - encimaDesde).TotalMilliseconds > 200;
         if (encima || (ocupado && vista >= Vista.Musica)) abiertoHasta = new DateTime(Math.Max(abiertoHasta.Ticks, DateTime.Now.AddMilliseconds(250).Ticks));
-        Poner(DateTime.Now < abiertoHasta ? (hayMusica && !pideCalendario ? Vista.Musica : Vista.Calendario) : DateTime.Now < pastillaHasta ? Vista.Pastilla : Vista.Raya);
+        Poner(DateTime.Now < abiertoHasta ? (hayMusica && !pideCalendario ? Vista.Musica : Vista.Calendario) : DateTime.Now < pastillaHasta || (tituloFijo && hayMusica) ? Vista.Pastilla : Vista.Raya);
     }
 
     void Poner(Vista v)
     {
-        if (v == Vista.Pastilla && sonando) MoverBarras();
+        bool asomando = DateTime.Now < pastillaHasta;
+        if (enAviso && !asomando)
+        {
+            enAviso = false;
+            if (vista == Vista.Pastilla) { Ver(mini, true); Ver(aviso, false); }
+        }
+        // Las barritas solo salen al cambiar de canción: fijas distraen y gastan batería
+        barras.Visibility = asomando ? Visibility.Visible : Visibility.Collapsed;
+        if (v == Vista.Pastilla && asomando && sonando) MoverBarras();
+        MedirPastilla(asomando);
         if (!hayMusica) linea.Width = 0;
         El<Button>("VerMusica").Visibility = hayMusica ? Visibility.Visible : Visibility.Hidden;
-        if (v == vista) return;
+        if (v == vista)
+        {
+            if (v == Vista.Pastilla && ancho != anchoPastilla) Animar(pastilla, FrameworkElement.WidthProperty, ancho = anchoPastilla, 300, new QuinticEase());
+            return;
+        }
 
         bool crece = v > vista;
         vista = v;
         if (v == Vista.Musica) LeerVolumen();
-        if (v == Vista.Raya) { pideCalendario = false; mesVisto = 0; PintarMes(); }
+        if (v < Vista.Musica) { pideCalendario = false; mesVisto = 0; PintarMes(); }
 
-        double[] ancho = { AnchoRaya, 240, 380, 380 }, alto = { 6, 30, 178, 206 }, radio = { 4, 15, 28, 28 };
+        double[] alto = { 6, 24, 178, 206 }, radio = { 4, 12, 28, 28 };
+        ancho = v == Vista.Raya ? AnchoRaya : v == Vista.Pastilla ? anchoPastilla : 380;
         double r = radio[(int)v];
         pastilla.CornerRadius = new CornerRadius(0, 0, r, r);
         // Al abrirse se pasa un pelín y vuelve, como un muelle; al cerrarse no
         var curva = crece ? (EasingFunctionBase)new BackEase { Amplitude = 0.3 } : new QuinticEase();
-        Animar(pastilla, FrameworkElement.WidthProperty, ancho[(int)v], 380, curva);
+        Animar(pastilla, FrameworkElement.WidthProperty, ancho, 380, curva);
         Animar(pastilla, FrameworkElement.HeightProperty, alto[(int)v], 380, curva);
         Ver(El<Grid>("Raya"), v == Vista.Raya);
         Ver(mini, v == Vista.Pastilla && !enAviso);
         Ver(aviso, v == Vista.Pastilla && enAviso);
         Ver(grande, v == Vista.Musica);
         Ver(calendario, v == Vista.Calendario);
+    }
+
+    void MedirPastilla(bool conBarras)
+    {
+        string clave = enAviso + "|" + conBarras + "|" + tituloMini.Text;
+        if (clave == medido) return;
+        medido = clave;
+        var t = new TextBlock { Text = tituloMini.Text, FontSize = tituloMini.FontSize, FontFamily = win.FontFamily };
+        t.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // márgenes + carátula + barritas
+        anchoPastilla = enAviso ? 230 : Math.Min(240, Math.Ceiling(t.DesiredSize.Width) + 46 + (conBarras ? 28 : 0));
     }
 
     static void Ver(UIElement que, bool si)
