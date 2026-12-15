@@ -1,21 +1,34 @@
 # Notch
 
-Una barra de tareas propia para Windows 11: iconos, música, red, volumen, batería, hora y notificaciones.
+Una barra de tareas propia para Windows 11, con la música, la batería, el sonido y las notificaciones a mano. Va encima de la de Windows y, si la cierras, vuelve la de siempre.
 
-Cada icono abre su propio panel al pasar el ratón o al pulsarlo:
+**[Descargar la última versión](https://github.com/JaviBoom/notch/releases/latest)** · Windows 11 · gratis · en pruebas
 
-- Música: controles, progreso, volumen y la letra al ritmo de la canción. El icono de la esquina de la carátula dice qué programa suena, y al pulsar la carátula se abre.
-- Red: conexión, wifi y Bluetooth.
-- Sonido: volumen y salida (cascos, altavoces...), con la batería de los cascos Bluetooth, y silenciar el micrófono.
-- Batería: carga, tiempo que queda, brillo, modo de energía y ahorro siempre que no haya cable.
-- Hora: calendario y temporizador de estudio (25 minutos y 5 de descanso).
-- Avisos: notificaciones agrupadas. Al pulsar una se abre su programa.
+![La barra con el panel de música abierto: carátula, controles, progreso y la letra de la canción](capturas/musica.png)
 
-Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música. Anterior, pausa y siguiente están también en la propia barra.
+## Qué hace
 
-Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja. Sin cable o con el ahorro de energía se quitan las animaciones. Se adapta al tema claro y al oscuro.
+Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 
-La letra viene de [LRCLIB](https://lrclib.net): solo se pide al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos), mandando el título y el artista.
+![Los paneles de calendario, batería, notificaciones, sonido y red](capturas/paneles.png)
+
+| Panel | Qué tiene |
+| --- | --- |
+| Música | Controles, progreso, volumen y la letra al ritmo de la canción. Al pulsar la carátula se abre el programa que suena. |
+| Hora | Calendario y temporizador de estudio: 25 minutos y 5 de descanso, con la cuenta atrás en la barra. |
+| Batería | Carga, tiempo que queda, brillo, modo de energía y ahorro siempre que no haya cable. |
+| Sonido | Volumen, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
+| Red | Conexión, wifi y Bluetooth. |
+| Avisos | Notificaciones agrupadas. Al pulsar una se abre su programa. |
+
+Y además:
+
+- Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música.
+- Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
+- Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
+- Se adapta al tema claro y al oscuro.
+
+Las capturas son de la interfaz de verdad, con datos inventados.
 
 ## Descargar
 
@@ -43,3 +56,7 @@ Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issue
     powershell -ExecutionPolicy Bypass -File compilar.ps1
 
 Compila con lo que ya trae Windows y lo abre.
+
+## Privacidad
+
+Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. Lo único que el programa pide a internet es la letra, a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
