@@ -267,7 +267,7 @@ class Notch
             oculta = Win32.PantallaCompleta();
             if (oculta) { if (finEstudio != null) LeerReloj(); return; }
         }
-        if (tic % 5 == 0) LeerMusica();
+        if (tic % (animar || vista == Vista.Musica ? 5 : 10) == 0) LeerMusica();
         if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible || libre < 150); }
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
@@ -437,7 +437,9 @@ class Notch
         try
         {
             var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
-            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, CargaDe(aparato.Name, await Cargas()), 2.8);
+            string carga = CargaDe(aparato.Name, await Cargas());
+            if (id == MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)) // si no, ya ha cambiado otra vez
+                Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, carga, 2.8);
         }
         catch (Exception) { } // se ha desconectado mientras se leía
     }
@@ -659,8 +661,8 @@ class Notch
         if (mandandoBrillo) return;
         mandandoBrillo = true;
         int mandado;
-        do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido);
-        mandandoBrillo = false;
+        try { do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido); }
+        finally { mandandoBrillo = false; }
     }
 
     // Se mueve pulsando en cualquier sitio, no solo en la bolita, que mide 10
@@ -990,8 +992,10 @@ class Notch
             var t = sesion.GetTimelineProperties();
             double fin = (t.EndTime - t.StartTime).TotalSeconds;
             filaProgreso.Visibility = fin > 0 ? Visibility.Visible : Visibility.Hidden;
-            linea.Width = 0;
-            linea.Background = Tono.Claro ? Tono.Tinta : color;
+            double ancho = fin > 0 ? Math.Round(Math.Max(0, musica.ActualWidth - 14) * Posicion((t.Position - t.StartTime).TotalSeconds, t.LastUpdatedTime, DateTimeOffset.Now, sonando, info.PlaybackRate ?? 1, fin) / fin) : 0;
+            if (linea.Width != ancho) linea.Width = ancho; // solo si avanza un punto: cada cambio repinta la tira entera
+            var tinta = Tono.Claro ? Tono.Tinta : color;
+            if (linea.Background != tinta) linea.Background = tinta;
             if (fin > 0)
             {
                 if (!progreso.IsMouseCaptured)
@@ -1001,7 +1005,6 @@ class Notch
                 }
                 llevas.Text = Tiempo(progreso.Value);
                 total.Text = Tiempo(fin);
-                linea.Width = Math.Max(0, musica.ActualWidth - 14) * progreso.Value / fin;
                 if (vista == Vista.Musica) { BuscarLetra(); PintarLetra(); }
             }
         }
