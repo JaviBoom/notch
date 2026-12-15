@@ -1,9 +1,11 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Notch" Width="580" Height="56" WindowStyle="None" ResizeMode="NoResize"
+        Title="Notch" Width="640" Height="56" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
         ShowActivated="False" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="White">
   <Window.Resources>
+    <SolidColorBrush x:Key="Tinta" Color="White"/>
+    <SolidColorBrush x:Key="TintaSuave" Color="#C0C0C0"/>
     <Style TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
       <Setter Property="Foreground" Value="White"/>
@@ -117,11 +119,13 @@
       <Grid>
         <DockPanel Margin="7,0,4,0">
           <Border x:Name="CaratulaMini" Width="30" Height="30" CornerRadius="5" VerticalAlignment="Center"/>
-          <Button x:Name="PausaMini" DockPanel.Dock="Right" Width="32" Height="32" FontSize="13" Margin="4,0,0,0" AutomationProperties.Name="Reproducir o pausar"/>
+          <Button x:Name="SiguienteMini" Foreground="{DynamicResource Tinta}" DockPanel.Dock="Right" Content="&#xE893;" Width="28" Height="32" FontSize="12" AutomationProperties.Name="Siguiente"/>
+          <Button x:Name="PausaMini" Foreground="{DynamicResource Tinta}" DockPanel.Dock="Right" Width="28" Height="32" FontSize="13" AutomationProperties.Name="Reproducir o pausar"/>
+          <Button x:Name="AnteriorMini" Foreground="{DynamicResource Tinta}" DockPanel.Dock="Right" Content="&#xE892;" Width="28" Height="32" FontSize="12" Margin="4,0,0,0" AutomationProperties.Name="Anterior"/>
           <StackPanel x:Name="BarrasMini" DockPanel.Dock="Right" Orientation="Horizontal" Height="18" Margin="12,0,2,0" VerticalAlignment="Center"/>
           <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
             <TextBlock x:Name="TituloMini" FontSize="12" FontWeight="SemiBold" MaxWidth="160" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="ArtistaMini" FontSize="11" Foreground="#C0C0C0" MaxWidth="160" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="ArtistaMini" FontSize="11" Foreground="{DynamicResource TintaSuave}" MaxWidth="160" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </DockPanel>
         <Border x:Name="Linea" Width="0" Height="2" CornerRadius="1" Margin="7,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
@@ -176,7 +180,7 @@
           </Grid>
         </Border>
         <Border x:Name="Escritorio" Style="{StaticResource Zona}" Width="14" Padding="0" Margin="0,4,0,4" ToolTip="Mostrar escritorio">
-          <Border Width="2" Height="16" CornerRadius="1" Background="#9AFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Border Width="2" Height="16" CornerRadius="1" Background="{DynamicResource TintaSuave}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
       </StackPanel>
     </Border>

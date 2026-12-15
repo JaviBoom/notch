@@ -102,7 +102,8 @@ class Iconos
         ultimaBarra = b; ultimaF = f; ultimosAvisos = conAvisos;
         // Por arriba se dejan ver 3 píxeles de la barra de verdad, y de ahí se copia el color de cada trozo
         var colores = Win32.Colores(b.Arriba + 2, b.Botones.Select(x => (int)x.Caja.Left + 1).Concat(new[] { b.Iconos - 1 }));
-        string clave = f + "|" + string.Join("", colores) + "|" + activa + "|" + b.Arriba + "|" + string.Join("|", b.Botones.Select(x => x.Id + x.Nombre + x.Caja + (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))));
+        if (colores == null) return;
+        string clave = f + "|" + Tono.Claro + "|" + string.Join("", colores) + "|" + activa + "|" + b.Arriba + "|" + string.Join("|", b.Botones.Select(x => x.Id + x.Nombre + x.Caja + (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))));
         if (clave == pintado) return;
         pintado = clave;
 
@@ -154,14 +155,14 @@ class Iconos
 
     static Color Velo(bool activa, bool encima)
     {
-        return Color.FromArgb((byte)((activa ? 0x1C : 0) + (encima ? 0x20 : 0)), 255, 255, 255);
+        return Tono.Velo((byte)((activa ? 0x1C : 0) + (encima ? 0x20 : 0)));
     }
 
     static StackPanel Puntos(int ventanas, bool activa)
     {
         var fila = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) };
         for (int i = 0; i < Math.Min(3, ventanas); i++)
-            fila.Children.Add(new Ellipse { Width = 4, Height = 4, Margin = new Thickness(1.5, 0, 1.5, 0), Fill = Brushes.White, Opacity = activa ? 1 : 0.55 });
+            fila.Children.Add(new Ellipse { Width = 4, Height = 4, Margin = new Thickness(1.5, 0, 1.5, 0), Fill = Tono.Tinta, Opacity = activa ? 1 : 0.55 });
         return fila;
     }
 
@@ -170,7 +171,7 @@ class Iconos
         if (id == "StartButton")
         {
             var logo = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Width = 20, Height = 20 };
-            for (int k = 0; k < 4; k++) logo.Children.Add(new Rectangle { Fill = Brushes.White, RadiusX = 2, RadiusY = 2, Margin = new Thickness(1) });
+            for (int k = 0; k < 4; k++) logo.Children.Add(new Rectangle { Fill = Tono.Tinta, RadiusX = 2, RadiusY = 2, Margin = new Thickness(1) });
             return logo;
         }
         if (id == "SearchButton") return Trazo("M8.5,2.5 A6,6 0 1 1 8.49,2.5 Z M13,13 L17.8,17.8");
@@ -191,7 +192,7 @@ class Iconos
     {
         return new Path
         {
-            Data = Geometry.Parse(datos), Width = 20, Height = 20, Stroke = Brushes.White, StrokeThickness = 2.2,
+            Data = Geometry.Parse(datos), Width = 20, Height = 20, Stroke = Tono.Tinta, StrokeThickness = 2.2,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
         };
     }
@@ -275,21 +276,17 @@ static class Aplicacion
     {
         if (!id.StartsWith("Appid: ")) return;
         var hallada = IntPtr.Zero;
-        EnumWindows((h, l) =>
+        Win32.EnumWindows((h, l) =>
         {
-            if (!IsWindowVisible(h) || DeVentana(h) != id) return true;
+            if (!Win32.IsWindowVisible(h) || DeVentana(h) != id) return true;
             hallada = h; // van de delante a atrás: la primera es la última que se usó
             return false;
         }, IntPtr.Zero);
         if (hallada == IntPtr.Zero) { System.Diagnostics.Process.Start("explorer.exe", "\"shell:AppsFolder\\" + id.Substring(7).Replace("\"", "") + "\""); return; }
-        if (IsIconic(hallada)) ShowWindow(hallada, 9);
+        if (Win32.IsIconic(hallada)) ShowWindow(hallada, 9);
         Win32.SetForegroundWindow(hallada);
     }
 
-    delegate bool PorVentana(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumWindows(PorVentana f, IntPtr l);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
 
     static string DePropiedades(IntPtr h)

@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -32,6 +33,16 @@ using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
 using Estado = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+
+// El color de lo que se pinta sobre la barra, según si es oscura o clara
+static class Tono
+{
+    public static bool Claro;
+    static readonly SolidColorBrush Negra = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
+    public static SolidColorBrush Tinta { get { return Claro ? Negra : Brushes.White; } }
+    public static SolidColorBrush Suave { get { return new SolidColorBrush(Claro ? Color.FromRgb(0x55, 0x55, 0x55) : Color.FromRgb(0xC0, 0xC0, 0xC0)); } }
+    public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
+}
 
 enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos }
 
@@ -120,8 +131,8 @@ class Notch
             for (int i = 0; i < 5; i++)
                 grupo.Children.Add(new Border { Width = 2.5, Height = 3, CornerRadius = new CornerRadius(1.25), Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center });
 
-        anterior.Click += (o, e) => Orden(s => s.TrySkipPreviousAsync().Esperar());
-        siguiente.Click += (o, e) => Orden(s => s.TrySkipNextAsync().Esperar());
+        foreach (var b in new[] { anterior, El<Button>("AnteriorMini") }) b.Click += (o, e) => Orden(s => s.TrySkipPreviousAsync().Esperar());
+        foreach (var b in new[] { siguiente, El<Button>("SiguienteMini") }) b.Click += (o, e) => Orden(s => s.TrySkipNextAsync().Esperar());
         pausa.Click += Pausar;
         pausaMini.Click += Pausar;
         progreso.PreviewMouseLeftButtonUp += (o, e) =>
@@ -142,8 +153,8 @@ class Notch
             b.Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }); LeerVolumen(); };
         foreach (var b in new[] { musica, sistema, paneles[Vista.Musica], paneles[Vista.Sonido] })
             b.MouseWheel += (o, e) => { LeerVolumen(); PonerVolumen(volumenes[0].Value + (e.Delta > 0 ? 2 : -2)); LeerVolumen(); };
-        musica.MouseEnter += (o, e) => musica.Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
-        musica.MouseLeave += (o, e) => musica.Background = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255));
+        musica.MouseEnter += (o, e) => musica.Background = new SolidColorBrush(Tono.Velo(0x1C));
+        musica.MouseLeave += (o, e) => musica.Background = new SolidColorBrush(Tono.Velo(1));
 
         El<Button>("Wifi").Click += (o, e) => CambiarRadio(RadioKind.WiFi);
         El<Button>("Bluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
@@ -227,7 +238,8 @@ class Notch
 
         Win32.BajarBarra();
         EscucharSonido();
-        NetworkChange.NetworkAddressChanged += (o, e) => win.Dispatcher.BeginInvoke(new Action(PintarRed));
+        SystemEvents.DisplaySettingsChanged += (o, e) => win.Dispatcher.BeginInvoke(new Action(CambioPantalla));
+        Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += o => win.Dispatcher.BeginInvoke(new Action(PintarRed));
 
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
@@ -247,7 +259,7 @@ class Notch
             if (oculta) { if (finEstudio != null) LeerReloj(); return; }
         }
         if (tic % 5 == 0) LeerMusica();
-        if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible); }
+        if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible || libre < 150); }
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
@@ -257,10 +269,10 @@ class Notch
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
         Enganchar();
-        bool ver = barra != null && !(oculta = Win32.PantallaCompleta());
+        bool ver = barra != null && !barra.SeOculta && !(oculta = Win32.PantallaCompleta());
         if (ver && !win.IsVisible) { Colocar(); win.Show(); winPaneles.Show(); }
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); winPaneles.Hide(); Win32.CartelDeWindows(true); }
-        espejo.Mostrar(ver && iconosPropios && !barra.SeOculta);
+        espejo.Mostrar(ver && iconosPropios);
         if (!ver) return;
         if (islaQue != "" && DateTime.Now > islaHasta) QuitarIsla();
         MoverBarras();
@@ -278,9 +290,18 @@ class Notch
 
     void Enganchar() { Win32.Enganchar(ventana); Win32.Enganchar(ventanaPaneles); }
 
+    // Al enchufar un proyector o cambiar la resolución. Windows no le cuenta la escala nueva a un programa ya abierto: hay que volver a abrirlo
+    void CambioPantalla()
+    {
+        if (Win32.AltoReal() != Win32.GetSystemMetrics(1)) { Reiniciar(); return; }
+        sistema.Background = null;
+        oculta = false;
+        despierta.Set();
+    }
+
     void Reiniciar()
     {
-        Process.Start(Assembly.GetExecutingAssembly().Location);
+        Process.Start(Assembly.GetExecutingAssembly().Location, finEstudio == null ? "" : "--estudio " + finEstudio.Value.Ticks + " " + descansando);
         Environment.Exit(0);
     }
 
@@ -317,10 +338,10 @@ class Notch
     }
 
     // La música deja su sitio un par de segundos para contar algo. Solo gasta mientras se mueve
-    void Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos)
+    bool Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos)
     {
         // Si está abierto el panel donde ya se ve eso mismo, sobra
-        if (!win.IsVisible || libre < 150 || vista == Vista.Musica || (vista == Vista.Sonido && que == "volumen") || (vista == Vista.Bateria && que == "brillo")) return;
+        if (!win.IsVisible || libre < 150 || vista == Vista.Musica || (vista == Vista.Sonido && que == "volumen") || (vista == Vista.Bateria && que == "brillo")) return false;
         islaQue = que;
         islaHasta = DateTime.Now.AddSeconds(segundos);
         El<Border>("IslaImagen").Visibility = icono == null ? Visibility.Visible : Visibility.Collapsed;
@@ -336,6 +357,7 @@ class Notch
         var dentro = El<StackPanel>("IslaDentro");
         dentro.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Estirar(Math.Min(Math.Min(libre, 300), dentro.DesiredSize.Width), true);
+        return true;
     }
 
     void Escribir(string donde, string texto)
@@ -382,7 +404,7 @@ class Notch
         LeerVolumen();
         // Al conectar unos cascos también cambia el volumen, y ahí interesa más el nombre
         if (antes == volumenAntes || antes == -1 || islaQue == "salida") return;
-        Win32.CartelDeWindows(!win.IsVisible);
+        Win32.CartelDeWindows(!win.IsVisible || libre < 150);
         bool mudo = volumenAntes >= 1000;
         Avisar("volumen", El<TextBlock>("IconoVolumen").Text, null, null, mudo ? 0 : volumenAntes, mudo ? "Mudo" : volumenAntes.ToString(), 1.6);
     }
@@ -406,9 +428,7 @@ class Notch
         try
         {
             var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
-            string carga = CargaDe(aparato.Name, await Cargas());
-            if (id == MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)) // si no, ya ha cambiado otra vez
-                Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, carga, 2.8);
+            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, CargaDe(aparato.Name, await Cargas()), 2.8);
         }
         catch (Exception) { } // se ha desconectado mientras se leía
     }
@@ -420,10 +440,26 @@ class Notch
         if (b == null) return;
         PintarIconos();
         var lados = Win32.Colores(b.Arriba + 2, new[] { b.Sistema + 1, b.Fin - 2 });
+        if (lados == null) return;
         Color izq = lados[0], der = lados[1];
+        Aclarar((izq.R * 3 + izq.G * 6 + izq.B) / 10 > 150);
         var antes = sistema.Background as LinearGradientBrush;
         if (antes != null && antes.GradientStops[0].Color == izq && antes.GradientStops[1].Color == der) return;
         sistema.Background = new LinearGradientBrush(izq, der, 0);
+    }
+
+    // Con el tema claro de Windows la barra es clara y lo blanco no se leería
+    void Aclarar(bool claro)
+    {
+        if (claro == Tono.Claro) return;
+        Tono.Claro = claro;
+        win.Foreground = Tono.Tinta;
+        win.Resources["Tinta"] = Tono.Tinta;
+        win.Resources["TintaSuave"] = Tono.Suave;
+        El<Border>("Isla").SetValue(TextElement.ForegroundProperty, Brushes.White); // la isla siempre es oscura
+        pila.Aclarar();
+        LeerReloj();
+        PintarIconos();
     }
 
     void Poner(Vista v)
@@ -477,7 +513,8 @@ class Notch
                 var b = (Border)barras[g].Children[i];
                 double alto = 3 + Math.Round(15 * Math.Pow(nivel / pico, 1.5) * forma[i] * (0.45 + 0.55 * azar.NextDouble()));
                 if (suena && !animar) alto = 3 + Math.Round(10 * forma[i]); // dibujo fijo
-                if (b.Background != color) b.Background = color;
+                var tinta = g == 0 && Tono.Claro ? Tono.Tinta : color; // los colores de la carátula están aclarados para leerse sobre negro
+                if (b.Background != tinta) b.Background = tinta;
                 if (alto == b.Height) continue;
                 b.Height = alto; // a saltos de una décima: animarlo gasta el doble y apenas se nota
             }
@@ -499,7 +536,7 @@ class Notch
         {
             var red = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
             El<TextBlock>("NombreRed").Text = red == null ? "Sin conexión" : red.ProfileName;
-            El<TextBlock>("EstadoRed").Text = red == null ? "No hay ninguna red" : red.IsWlanConnectionProfile ? "Conectado por wifi" : "Conectado por cable";
+            El<TextBlock>("EstadoRed").Text = red == null ? "No hay ninguna red" : (red.IsWlanConnectionProfile ? "Conectado por wifi" : red.NetworkAdapter != null && red.NetworkAdapter.IanaInterfaceType == 6 ? "Conectado por cable" : "Conectado") + (HayInternet(red) ? "" : ", sin internet");
             var radios = await Radio.GetRadiosAsync().Esperar();
             PintarRadio(El<Button>("Wifi"), radios.FirstOrDefault(x => x.Kind == RadioKind.WiFi));
             PintarRadio(El<Button>("Bluetooth"), radios.FirstOrDefault(x => x.Kind == RadioKind.Bluetooth));
@@ -591,8 +628,8 @@ class Notch
         if (mandandoBrillo) return;
         mandandoBrillo = true;
         int mandado;
-        try { do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido); }
-        finally { mandandoBrillo = false; }
+        do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido);
+        mandandoBrillo = false;
     }
 
     // Se mueve pulsando en cualquier sitio, no solo en la bolita, que mide 10
@@ -636,20 +673,20 @@ class Notch
         zonas[Vista.Bateria].Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
         if (hay)
         {
-            bool corriente = e.Corriente == 1;
+            bool corriente = e.Corriente == 1, carga = corriente && (e.Bateria & 8) != 0 && e.Porcentaje < 100; // Windows la para cerca del 100 % o si hay un límite puesto
             if (tic > 20 && antes != enchufado) // en los primeros segundos no ha cambiado nada: es que se acaba de leer
-                Avisar("cargador", corriente ? "\uE945" : "\uE83F", corriente ? "Cargando" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
-            pila.Pintar(e.Porcentaje, corriente, ahorro, corriente && animar && e.Porcentaje < 100); // llena, se para
-            pilaGrande.Pintar(e.Porcentaje, corriente, ahorro, corriente && animar && e.Porcentaje < 100 && vista == Vista.Bateria);
+                Avisar("cargador", corriente ? "\uE945" : "\uE83F", carga ? "Cargando" : corriente ? "Enchufado" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
+            pila.Pintar(e.Porcentaje, corriente, ahorro, carga && animar); // llena, se para
+            pilaGrande.Pintar(e.Porcentaje, corriente, ahorro, carga && animar && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
-            El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : "Cargando") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
+            El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : carga ? "Cargando" : "Enchufado, sin cargar") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
             if (ahorro) El<TextBlock>("EstadoBateria").Text += ", ahorrando energía";
         }
     }
 
     static readonly TimeSpan Estudio = TimeSpan.FromMinutes(25), Descanso = TimeSpan.FromMinutes(5);
     DateTime? finEstudio; // null si está parado
-    bool descansando;
+    bool descansando, avisarEstudio;
 
     // La cuenta atrás sale donde la fecha, para no ocupar más sitio
     void PintarEstudio(DateTime ahora)
@@ -662,14 +699,16 @@ class Notch
                 descansando = !descansando;
                 finEstudio = ahora + (descansando ? Descanso : Estudio);
                 System.Media.SystemSounds.Asterisk.Play();
-                Avisar("estudio", "\uE916", descansando ? "A descansar" : "A estudiar", (descansando ? Descanso : Estudio).Minutes + " minutos", -1, null, 6);
+                avisarEstudio = true;
             }
         }
+        // A pantalla completa solo suena: se cuenta al volver
+        if (avisarEstudio && (finEstudio == null || Avisar("estudio", "\uE916", descansando ? "A descansar" : "A estudiar", (descansando ? Descanso : Estudio).Minutes + " minutos", -1, null, 6))) avisarEstudio = false;
         var mini = El<TextBlock>("FechaMini");
         bool va = finEstudio != null;
         string queda = va ? Tiempo(Math.Ceiling((finEstudio.Value - ahora).TotalSeconds)) : "";
         mini.Text = va ? queda : ahora.ToString("ddd d MMM", Es).Replace(".", "");
-        mini.Foreground = !va ? Gris : descansando ? Pila.Cargando : Brushes.White; // solo la cuenta: con más texto no cabe el wifi
+        mini.Foreground = !va ? Tono.Suave : descansando ? Pila.Cargando : Tono.Tinta; // solo la cuenta: con más texto no cabe el wifi
         El<TextBlock>("Estudio").Text = !va ? "25 minutos de estudio y 5 de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
         El<Button>("Estudiar").Content = va ? "Parar" : "Empezar";
     }
@@ -683,11 +722,18 @@ class Notch
     async void PintarRed()
     {
         try { El<TextBlock>("IconoRed").Text = await Task.Run(() => IconoRed()); }
-        catch (NetworkInformationException) { } // está cambiando: avisará otra vez
+        catch (Exception) { } // está cambiando: avisará otra vez
+    }
+
+    static bool HayInternet(Windows.Networking.Connectivity.ConnectionProfile red)
+    {
+        return red.GetNetworkConnectivityLevel() == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
     }
 
     static string IconoRed()
     {
+        var red = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+        if (red != null && !HayInternet(red)) return "\uEB5E";
         var activas = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Count > 0).ToList();
         if (activas.Count == 0) return "\uEB5E";
@@ -904,8 +950,8 @@ class Notch
             }
 
             PintarPausa(sonando);
-            anterior.IsEnabled = info.Controls.IsPreviousEnabled;
-            siguiente.IsEnabled = info.Controls.IsNextEnabled;
+            El<Button>("AnteriorMini").IsEnabled = anterior.IsEnabled = info.Controls.IsPreviousEnabled;
+            El<Button>("SiguienteMini").IsEnabled = siguiente.IsEnabled = info.Controls.IsNextEnabled;
             progreso.IsHitTestVisible = info.Controls.IsPlaybackPositionEnabled;
             caratulaMini.Opacity = tituloMini.Opacity = sonando ? 1 : 0.5;
 
@@ -913,7 +959,7 @@ class Notch
             double fin = (t.EndTime - t.StartTime).TotalSeconds;
             filaProgreso.Visibility = fin > 0 ? Visibility.Visible : Visibility.Hidden;
             linea.Width = 0;
-            linea.Background = color;
+            linea.Background = Tono.Claro ? Tono.Tinta : color;
             if (fin > 0)
             {
                 if (!progreso.IsMouseCaptured)
@@ -963,7 +1009,7 @@ class Notch
             letra = versos;
             PintarLetra();
         }
-        catch (Exception) { } // sin internet o el servicio no contesta: se queda sin letra
+        catch (Exception) { if (cual == cancion) { letra = null; cancionDesde = DateTime.Now.AddSeconds(20); } } // sin internet o el servicio no contesta: otro intento en un rato
     }
 
     // La que tenga tiempos y dure lo mismo: si no, iría descuadrada
@@ -1061,10 +1107,12 @@ class Notch
 
     void LeerVolumen()
     {
+        bool hay = false;
         Audio.Usar(v =>
         {
             float n; bool m;
             v.GetMasterVolumeLevelScalar(out n); v.GetMute(out m);
+            hay = true;
             volumenAntes = (int)Math.Round(n * 100) + (m ? 1000 : 0);
             sincronizando = true;
             try { foreach (var x in volumenes) { if (!x.IsMouseCaptured) x.Value = Math.Round(n * 100); x.Opacity = m ? 0.4 : 1; } }
@@ -1074,6 +1122,9 @@ class Notch
             El<TextBlock>("IconoVolumen").Text = icono;
             El<TextBlock>("PorcentajeVolumen").Text = m ? "Silenciado" : Math.Round(n * 100) + " %";
         });
+        if (hay) return;
+        El<TextBlock>("IconoVolumen").Text = "\uE74F";
+        El<TextBlock>("PorcentajeVolumen").Text = "Sin salida";
     }
 
     static int Prueba()
@@ -1109,7 +1160,8 @@ class Notch
                 try { if (!registro.Exists || registro.Length < 200000) File.AppendAllText(registro.FullName, DateTime.Now + " " + e.Exception + "\r\n\r\n"); }
                 catch (IOException) { }
             };
-            new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
+            var notch = new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
+            if (args.Length == 3 && args[0] == "--estudio") { notch.finEstudio = new DateTime(long.Parse(args[1])); notch.descansando = bool.Parse(args[2]); }
             return app.Run();
         }
     }
@@ -1178,6 +1230,8 @@ class Pila : StackPanel
     readonly TextBlock[] numeros = new TextBlock[2];
     readonly System.Windows.Shapes.Path[] rayos = new System.Windows.Shapes.Path[2];
     readonly bool conNumero;
+    readonly Grid cuerpo;
+    bool claro; // va sobre una barra clara. La grande, en su panel oscuro, nunca
     int nivel = -1;
     bool? cargando;
     bool ahorrando, moviendo;
@@ -1203,7 +1257,7 @@ class Pila : StackPanel
         llena.Children.Add(relleno);
         llena.Children.Add(brillo);
         llena.Children.Add(Texto(1, alto));
-        var cuerpo = new Grid { Width = ancho, Height = alto, Clip = forma, Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)) };
+        cuerpo = new Grid { Width = ancho, Height = alto, Clip = forma, Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)) };
         cuerpo.Children.Add(Texto(0, alto));
         cuerpo.Children.Add(llena);
         Children.Add(cuerpo);
@@ -1223,6 +1277,14 @@ class Pila : StackPanel
         if (conNumero) t.Children.Add(numeros[capa]);
         t.Children.Add(rayos[capa]);
         return t;
+    }
+
+    public void Aclarar()
+    {
+        claro = Tono.Claro;
+        cuerpo.Background = new SolidColorBrush(Tono.Velo(0x48));
+        ((Border)Children[1]).Background = new SolidColorBrush(Tono.Velo(0x70));
+        cargando = null; // que se repinte entera
     }
 
     // La vacía para que se llene otra vez
@@ -1247,12 +1309,12 @@ class Pila : StackPanel
         if (corriente && cargando == false) Llenar();
         if (nivel == porcentaje && cargando == corriente && ahorrando == ahorro && moviendo == mover) return;
 
-        var color = ahorro ? Amarillo : corriente ? Verde : porcentaje <= 20 ? Rojo : Blanco;
+        var color = ahorro ? Amarillo : corriente ? Verde : porcentaje <= 20 ? Rojo : claro ? Tono.Tinta.Color : Blanco;
         relleno.Background = new SolidColorBrush(color);
         for (int i = 0; i < 2; i++)
         {
             numeros[i].Text = porcentaje.ToString();
-            numeros[i].Foreground = rayos[i].Fill = i == 0 || color == Rojo ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x10, 0x14, 0x18));
+            numeros[i].Foreground = rayos[i].Fill = i == 0 ? (claro ? Tono.Tinta : Brushes.White) : color == Rojo || color == Tono.Tinta.Color ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x10, 0x14, 0x18));
             rayos[i].Visibility = corriente ? Visibility.Visible : Visibility.Collapsed;
         }
         if (nivel != porcentaje)
@@ -1347,7 +1409,7 @@ static class Win32
     [DllImport("user32.dll")] static extern bool GetWindowBand(IntPtr h, out int capa);
     public delegate void PorEvento(IntPtr a, int b, IntPtr c, int d, int e, int f, int g);
     [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(int desde, int hasta, IntPtr m, PorEvento f, int pid, int hilo, int opciones);
-    delegate bool PorVentana(IntPtr h, IntPtr l);
+    public delegate bool PorVentana(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, PorVentana f, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int an, int al, int opciones);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
@@ -1374,7 +1436,7 @@ static class Win32
     {
         var barra = FindWindow("Shell_TrayWnd", null);
         if (barra == IntPtr.Zero) return;
-        const int quieta = 0x13; // sin mover, sin cambiar de tamaño y sin quitar el foco
+        const int quieta = 0x213; // sin mover, sin cambiar de tamaño, sin quitar el foco y sin arrastrar a la barra de Windows, que taparía una presentación
         int capa;
         if (GetWindowBand(barra, out capa) && capa != 1)
         {
@@ -1400,13 +1462,13 @@ static class Win32
         for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "XamlExplorerHostIslandWindow", null)) != IntPtr.Zero;)
         {
             if (!GetWindowBand(h, out capa) || capa != 18 || IsIconic(h) != mostrar) continue; // en otras capas está la multitarea
-            ShowWindowAsync(h, mostrar ? 9 : 6);
+            ShowWindowAsync(h, mostrar ? 4 : 7); // sin quitarle el foco a nadie
             if (mostrar) ShowWindowAsync(h, 0); // que no se quede puesto
         }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr madre, IntPtr tras, string clase, string titulo);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int como);
 
     public static IntPtr Hija(IntPtr madre, string clase)
@@ -1429,14 +1491,14 @@ static class Win32
         return (SHAppBarMessage(4, ref d).ToInt64() & 1) != 0;
     }
 
-    // De una sola copia: preguntar a la pantalla píxel a píxel espera un fotograma por cada uno
+    // null si Windows no deja mirar, como con la sesión bloqueada. De una sola copia: preguntar a la pantalla píxel a píxel espera un fotograma por cada uno
     public static List<Color> Colores(int y, IEnumerable<int> xs)
     {
         int ancho = GetSystemMetrics(0);
         IntPtr pantalla = GetDC(IntPtr.Zero), copia = CreateCompatibleDC(pantalla), mapa = CreateCompatibleBitmap(pantalla, ancho, 1);
         IntPtr previo = SelectObject(copia, mapa);
-        BitBlt(copia, 0, 0, ancho, 1, pantalla, 0, y, 0xCC0020);
-        var lista = xs.Select(x => GetPixel(copia, x, 0)).Select(c => Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16))).ToList();
+        bool bien = BitBlt(copia, 0, 0, ancho, 1, pantalla, 0, y, 0xCC0020);
+        var lista = !bien ? null : xs.Select(x => GetPixel(copia, x, 0)).Select(c => Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16))).ToList();
         SelectObject(copia, previo);
         DeleteObject(mapa);
         DeleteDC(copia);
@@ -1448,14 +1510,52 @@ static class Win32
     public static bool PantallaCompleta()
     {
         var h = GetForegroundWindow();
+        if (h != IntPtr.Zero && CubrePrincipal(h)) return true;
+        if (GetSystemMetrics(80) < 2) return false;
+        // Con dos pantallas, el vídeo puede seguir en la principal mientras se usa la otra: manda la primera ventana que haya en ella
+        bool cubre = false;
+        EnumWindows((w, l) =>
+        {
+            Rect r; int tapada;
+            if (!IsWindowVisible(w) || IsIconic(w) || (GetWindowLong(w, -20) & 0x080000A0) != 0) return true; // ni herramientas ni capas que dejan pasar el ratón
+            if (DwmGetWindowAttribute(w, 14, out tapada, 4) == 0 && tapada != 0) return true; // en otro escritorio virtual
+            if (!GetWindowRect(w, out r) || Math.Min(r.R, GetSystemMetrics(0)) - Math.Max(r.L, 0) < 200 || Math.Min(r.B, GetSystemMetrics(1)) - Math.Max(r.T, 0) < 200) return true;
+            cubre = CubrePrincipal(w);
+            return false;
+        }, IntPtr.Zero);
+        return cubre;
+    }
+
+    static bool CubrePrincipal(IntPtr h)
+    {
         Rect r;
-        if (h == IntPtr.Zero || !GetWindowRect(h, out r)) return false;
-        if (r.L > 0 || r.T > 0 || r.R < GetSystemMetrics(0) || r.B < GetSystemMetrics(1)) return false;
+        if (!GetWindowRect(h, out r) || r.L > 0 || r.T > 0 || r.R < GetSystemMetrics(0) || r.B < GetSystemMetrics(1)) return false;
         var clase = new StringBuilder(64);
         GetClassName(h, clase, 64);
         // El escritorio, Alt+Tab y el menú Inicio también ocupan toda la pantalla
         return !new[] { "Progman", "WorkerW", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow" }.Contains(clase.ToString());
     }
+
+    public static int AltoReal()
+    {
+        var m = new Modo { Tamano = (short)Marshal.SizeOf(typeof(Modo)) };
+        return EnumDisplaySettings(null, -1, ref m) ? m.Alto : GetSystemMetrics(1);
+    }
+
+    // DEVMODE: solo interesa el alto
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Modo
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] string nombre;
+        short a, b; public short Tamano; short c; int d, e1, e2, e3, e4; short f, g, h, i, j;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] string formulario;
+        short k; int bits, ancho; public int Alto; int l, m, n, o, p, q, r, s, t, u;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string pantalla, int cual, ref Modo m);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(PorVentana f, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int cual, out int valor, int tamano);
 }
 
 static class Audio

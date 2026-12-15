@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.10.0)
+## Estado (15 dic 2026, v0.11.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -15,9 +15,9 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - La isla (`Avisar`) sale en el sitio de la música un par de segundos: canción nueva, volumen, brillo, cargador y cambio de salida de audio. Volumen, brillo y salida llegan por avisos de Windows, sin preguntar cada poco.
 - El cartel de volumen y brillo de Windows se deja minimizado mientras nuestra barra se ve (`CartelDeWindows`), para que no salga repetido. Vuelve a pantalla completa y al cerrar Notch; si se mata el proceso a la fuerza no, hasta abrirlo otra vez. Ese cartel también lo usa Windows para otras cosas, como el modo avión.
 - Pulsar una notificación trae la ventana de su programa, o lo abre, y la borra. No puede ir al chat concreto: Windows no lo permite desde otro programa.
-- Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada.
+- Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada. Solo se pregunta si hay artista y dura entre 30 s y 12 min, para no mandar fuera los títulos de cualquier vídeo.
 - Batería de los cascos: la da Windows en el aparato "Hands-Free" (`ClaveCarga`). Se lee al abrir el panel de sonido o al cambiar de salida.
-- Temporizador: en la tira solo cabe la cuenta atrás, sin texto. Se pierde si se cierra Notch.
+- Temporizador: en la tira solo cabe la cuenta atrás, sin texto. Se pierde si se cierra Notch, pero no si se reinicia solo. A pantalla completa suena y el aviso sale al volver.
 - Gasto (15 dic, de un núcleo): 0,2 % sin animaciones, 3-4 % cargando y con música, que es el peor caso. Lo caro es repintar: los paneles van en otra ventana, las barritas cambian a saltos sin animación y el brillo de la pila es una pasada suelta cada 8 s. Una animación que no termina obliga a repintar aunque no se mueva nada.
 
 - `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en el clic derecho de la parte derecha.
@@ -39,3 +39,13 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Para cambiar la salida de audio se usa `IPolicyConfig`, que no es oficial: si falla, es por una actualización de Windows.
 - Los fallos sueltos quedan en `errores.log`, junto al exe, y la barra sigue abierta.
 - Las notificaciones son privadas: no capturarlas ni registrarlas al probar.
+
+## Auditoría del 15 dic (v0.11.0)
+
+- A pantalla completa (juego, vídeo, presentación) la barra se esconde y queda casi dormida: una comprobación por segundo. Con dos pantallas se mira qué hay en la principal. Probado con una ventana de prueba, no con un juego de verdad.
+- Ahorro de energía: sin animaciones y pila amarilla. Probado simulándolo.
+- Barra clara (tema claro): `Tono` pasa texto e iconos a negro según el color que tenga la barra. Probado simulándolo.
+- Al cambiar de pantalla se vuelve a colocar, y si cambia la escala se reinicia, porque Windows no se la cuenta a un programa abierto. Sin probar.
+- Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
+- Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
+- Lo que falta por comprobar a mano está en la issue de pruebas.
