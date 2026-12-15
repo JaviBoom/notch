@@ -2,7 +2,7 @@
 
 Parte derecha de la barra de tareas para Windows 11. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.7.1)
+## Estado (15 dic 2026, v0.7.2)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -19,4 +19,5 @@ Parte derecha de la barra de tareas para Windows 11. WPF en C# 5, compilado con 
 - Las animaciones continuas (barritas con `Audio.Nivel`, olas de la batería) solo van con el cargador puesto. Es decisión de Javier: que no gaste.
 - Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en el clic derecho).
 - Para cambiar la salida de audio se usa `IPolicyConfig`, que no es oficial: si falla, es por una actualización de Windows.
+- Los fallos sueltos quedan en `errores.log`, junto al exe, y la barra sigue abierta.
 - Las notificaciones son privadas: no capturarlas ni registrarlas al probar.

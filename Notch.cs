@@ -124,7 +124,7 @@ class Notch
         // Para meter contraseñas o emparejar aparatos, mejor las ventanas de Windows
         El<Button>("CambiarRed").Click += (o, e) => AbrirWindows("ms-availablenetworks:");
         El<Button>("Aparatos").Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
-        El<Button>("BorrarAvisos").Click += (o, e) => { UserNotificationListener.Current.ClearNotifications(); LeerAvisos(); };
+        El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
@@ -437,11 +437,22 @@ class Notch
         return new[] { app, linea1, linea2, hora.ToString(hora.Date == DateTime.Today ? "H:mm" : "d MMM", Es), n.Id.ToString() };
     }
 
+    uint[] idsAvisos = new uint[0];
+
+    // De una en una: ClearNotifications solo funciona en aplicaciones de la tienda
+    void Borrar(uint[] ids)
+    {
+        foreach (var id in ids)
+            try { UserNotificationListener.Current.RemoveNotification(id); } catch (Exception) { } // ya no estaba
+        LeerAvisos();
+    }
+
     void PintarAvisos(string[][] avisos)
     {
         string clave = string.Join("\n", avisos.Select(a => string.Join("|", a)));
         if (clave == avisosPintados) return;
         avisosPintados = clave;
+        idsAvisos = avisos.Select(a => uint.Parse(a[4])).ToArray();
         El<TextBlock>("Campana").Visibility = avisos.Length > 0 ? Visibility.Hidden : Visibility.Visible;
         El<Button>("BorrarAvisos").Visibility = avisos.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         El<Border>("Avisos").Visibility = avisos.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -458,7 +469,8 @@ class Notch
             DockPanel.SetDock(hora, Dock.Right);
             uint id = uint.Parse(a[4]);
             var quitar = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20, ToolTip = "Borrar" };
-            quitar.Click += (o, e) => { UserNotificationListener.Current.RemoveNotification(id); LeerAvisos(); };
+            quitar.Click += (o, e) => Borrar(new[] { id });
+            System.Windows.Automation.AutomationProperties.SetName(quitar, "Borrar " + a[1]);
             DockPanel.SetDock(quitar, Dock.Right);
             arriba.Children.Add(quitar);
             arriba.Children.Add(hora);
@@ -688,6 +700,13 @@ class Notch
         {
             if (!primero) return 0;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // Un fallo suelto no debe dejar sin barra: se apunta y se sigue
+            app.DispatcherUnhandledException += (o, e) =>
+            {
+                e.Handled = true;
+                try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "errores.log"), DateTime.Now + " " + e.Exception + "\r\n\r\n"); }
+                catch (IOException) { }
+            };
             new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
             return app.Run();
         }
