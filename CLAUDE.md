@@ -25,7 +25,8 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
 - Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos` (con el otro cerrado antes).
-- Las animaciones continuas (barritas con `Audio.Nivel`, olas de la batería) solo van con el cargador puesto. Es decisión de Javier: que no gaste.
+- Las animaciones continuas (barritas con `Audio.Nivel`, brillo de la batería) solo van con el cargador puesto. Sin él queda un dibujo fijo pensado para estar quieto, no una animación congelada. Es decisión de Javier.
+- Batería: pila tumbada con el número dentro. Antes fue el icono de Windows y luego una bola de líquido, y ninguna le gustó.
 - Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en el clic derecho).
 - Para cambiar la salida de audio se usa `IPolicyConfig`, que no es oficial: si falla, es por una actualización de Windows.
 - Los fallos sueltos quedan en `errores.log`, junto al exe, y la barra sigue abierta.

@@ -50,8 +50,7 @@ class Notch
     readonly Slider[] volumenes;
     readonly DockPanel filaProgreso;
     readonly ContextMenu menu;
-    readonly Bola bola = new Bola(20), bolaGrande = new Bola(76);
-    readonly TextBlock numBateria = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly Pila pila = new Pila(37, 17, true), pilaGrande = new Pila(74, 36, false);
     readonly Dictionary<Vista, Border> zonas = new Dictionary<Vista, Border>(), paneles = new Dictionary<Vista, Border>();
     readonly StackPanel[] barras;
     readonly Random azar = new Random();
@@ -96,10 +95,7 @@ class Notch
             zonas[v].MouseEnter += (o, e) => encimaDesde = DateTime.Now;
             zonas[v].MouseLeftButtonUp += (o, e) => encimaDesde = DateTime.MinValue; // con un clic sale sin esperar
         }
-        var carga = new StackPanel { Orientation = Orientation.Horizontal };
-        carga.Children.Add(bola);
-        carga.Children.Add(numBateria);
-        zonas[Vista.Bateria].Child = carga;
+        zonas[Vista.Bateria].Child = pila;
         El<Border>("Escritorio").MouseLeftButtonUp += (o, e) =>
         {
             var tipo = Type.GetTypeFromProgID("Shell.Application");
@@ -107,7 +103,7 @@ class Notch
             tipo.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, shell, null);
             Marshal.ReleaseComObject(shell);
         };
-        El<Border>("BolaGrande").Child = bolaGrande;
+        El<Border>("PilaGrande").Child = pilaGrande;
         musica.ContextMenu = menu;
         barras = new[] { El<StackPanel>("BarrasMini"), El<StackPanel>("Barras") };
         foreach (var grupo in barras)
@@ -301,7 +297,7 @@ class Notch
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Red) LeerRed();
         if (v == Vista.Sonido) LeerSalidas();
-        if (v == Vista.Bateria) { LeerBrillo(); bolaGrande.Llenar(); LeerReloj(); }
+        if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
         foreach (var p in paneles)
         {
             if (p.Key == v)
@@ -469,9 +465,8 @@ class Notch
         if (hay)
         {
             bool corriente = e.Corriente == 1;
-            bola.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100); // llena, se para
-            bolaGrande.Pintar(e.Porcentaje, corriente, corriente && vista == Vista.Bateria);
-            numBateria.Text = e.Porcentaje.ToString();
+            pila.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100); // llena, se para
+            pilaGrande.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100 && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
             El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : "Cargando") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
         }
@@ -602,7 +597,7 @@ class Notch
         return new Border
         {
             Width = 20, Height = 20, CornerRadius = new CornerRadius(10),
-            Background = hoy ? new SolidColorBrush(Bola.Rojo) : null,
+            Background = hoy ? new SolidColorBrush(Pila.Rojo) : null,
             Child = new TextBlock
             {
                 Text = texto, FontSize = 11, Foreground = tinta, FontWeight = hoy ? FontWeights.Bold : FontWeights.Normal,
@@ -854,62 +849,72 @@ class Barra
     }
 }
 
-// La batería: una bola de líquido que sube con la carga y hace olas
-class Bola : Grid
+// La batería: una pila tumbada que se llena, con el número dentro. Parada es un dibujo fijo; el brillo que la recorre solo sale cargando
+class Pila : StackPanel
 {
     public static readonly Color Rojo = Color.FromRgb(0xFF, 0x45, 0x3A);
-    static readonly Color Verde = Color.FromRgb(0x2F, 0xC2, 0x55);
-    readonly double lado;
-    readonly System.Windows.Shapes.Path delante, detras;
-    readonly TranslateTransform olaDelante = new TranslateTransform(), olaDetras = new TranslateTransform();
-    readonly System.Windows.Shapes.Ellipse fondo;
-    readonly TextBlock rayo;
+    static readonly Color Verde = Color.FromRgb(0x30, 0xD1, 0x58), Blanco = Color.FromRgb(0xF2, 0xF2, 0xF2);
+    readonly double ancho;
+    readonly Border relleno;
+    readonly RectangleGeometry corte, forma;
+    readonly System.Windows.Shapes.Rectangle brillo;
+    readonly TranslateTransform paso = new TranslateTransform();
+    readonly TextBlock[] numeros = new TextBlock[2];
+    readonly System.Windows.Shapes.Path[] rayos = new System.Windows.Shapes.Path[2];
+    readonly bool conNumero;
     int nivel = -1;
     bool? cargando;
     bool moviendo;
 
-    public Bola(double lado)
+    public Pila(double ancho, double alto, bool conNumero)
     {
-        this.lado = lado;
-        Width = Height = lado;
+        this.ancho = ancho;
+        this.conNumero = conNumero;
+        Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Center;
-        fondo = new System.Windows.Shapes.Ellipse();
-        detras = Ola(olaDetras, 0.45);
-        delante = Ola(olaDelante, 1);
-        // Las olas son más anchas que la bola: van en un lienzo recortado en círculo
-        var agua = new Canvas { Width = lado, Height = lado, Clip = new EllipseGeometry(new Rect(0, 0, lado, lado)) };
-        agua.Children.Add(detras);
-        agua.Children.Add(delante);
-        rayo = new TextBlock
+        double radio = alto * 0.32;
+        corte = new RectangleGeometry(new Rect(0, 0, 0, alto));
+        forma = new RectangleGeometry(new Rect(0, 0, ancho, alto), radio, radio);
+
+        brillo = new System.Windows.Shapes.Rectangle
         {
-            Text = "\uE945", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = lado * 0.52, Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            Width = ancho * 0.5, Height = alto, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = paso, Visibility = Visibility.Collapsed,
+            Fill = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0x70, 255, 255, 255), 0.5), new GradientStop(Color.FromArgb(0, 255, 255, 255), 1) }, 0)
         };
-        Children.Add(fondo);
-        Children.Add(agua);
-        Children.Add(rayo);
-        olaDelante.Y = olaDetras.Y = lado;
-    }
-
-    System.Windows.Shapes.Path Ola(TranslateTransform t, double opacidad)
-    {
-        var g = new StreamGeometry();
-        using (var c = g.Open())
+        relleno = new Border();
+        // El texto va dos veces, claro sobre lo vacío y oscuro sobre lo lleno, para que se lea a cualquier nivel
+        var llena = new Grid { Clip = corte };
+        llena.Children.Add(relleno);
+        llena.Children.Add(brillo);
+        llena.Children.Add(Texto(1, alto));
+        var cuerpo = new Grid { Width = ancho, Height = alto, Clip = forma, Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)) };
+        cuerpo.Children.Add(Texto(0, alto));
+        cuerpo.Children.Add(llena);
+        Children.Add(cuerpo);
+        Children.Add(new Border
         {
-            c.BeginFigure(new Point(0, lado * 1.2), true, true);
-            for (int i = 0; i <= 40; i++)
-                c.LineTo(new Point(i * lado / 20, lado * 0.055 * Math.Sin(i * Math.PI / 10)), false, false);
-            c.LineTo(new Point(lado * 2, lado * 1.2), false, false);
-        }
-        g.Freeze();
-        return new System.Windows.Shapes.Path { Data = g, Opacity = opacidad, RenderTransform = t };
+            Width = Math.Max(2, alto * 0.11), Height = alto * 0.36, Margin = new Thickness(1, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(0, alto * 0.1, alto * 0.1, 0), Background = new SolidColorBrush(Color.FromArgb(0x70, 255, 255, 255))
+        });
     }
 
-    // Vacía la bola para que suba otra vez desde abajo
+    StackPanel Texto(int capa, double alto)
+    {
+        numeros[capa] = new TextBlock { FontSize = alto * 0.75, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) };
+        double tam = alto * (conNumero ? 0.56 : 0.62);
+        rayos[capa] = new System.Windows.Shapes.Path { Data = Geometry.Parse("M6,0 L0,9 L4,9 L3,16 L10,6 L5.6,6 Z"), Stretch = Stretch.Uniform, Height = tam, Margin = new Thickness(conNumero ? 1.5 : 0, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var t = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        if (conNumero) t.Children.Add(numeros[capa]);
+        t.Children.Add(rayos[capa]);
+        return t;
+    }
+
+    // La vacía para que se llene otra vez
     public void Llenar()
     {
         nivel = -1;
-        foreach (var t in new[] { olaDelante, olaDetras }) { t.BeginAnimation(TranslateTransform.YProperty, null); t.Y = lado; }
+        corte.BeginAnimation(RectangleGeometry.RectProperty, null);
+        corte.Rect = new Rect(0, 0, 0, forma.Rect.Height);
     }
 
     public void Pintar(int porcentaje, bool corriente, bool mover)
@@ -917,32 +922,28 @@ class Bola : Grid
         if (corriente && cargando == false) Llenar();
         if (nivel == porcentaje && cargando == corriente && moviendo == mover) return;
 
-        var color = porcentaje <= 20 && !corriente ? Rojo : Verde;
-        delante.Fill = detras.Fill = new SolidColorBrush(color);
-        fondo.Fill = new SolidColorBrush(Color.FromArgb(0x40, color.R, color.G, color.B));
-        rayo.Visibility = corriente ? Visibility.Visible : Visibility.Collapsed;
-
+        var color = corriente ? Verde : porcentaje <= 20 ? Rojo : Blanco;
+        relleno.Background = new SolidColorBrush(color);
+        for (int i = 0; i < 2; i++)
+        {
+            numeros[i].Text = porcentaje.ToString();
+            numeros[i].Foreground = rayos[i].Fill = i == 0 || color == Rojo ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x10, 0x14, 0x18));
+            rayos[i].Visibility = corriente ? Visibility.Visible : Visibility.Collapsed;
+        }
         if (nivel != porcentaje)
         {
-            // Entre el 12 y el 88 % del alto, para que la ola se vea también llena o casi vacía
-            double y = lado * (0.88 - 0.76 * porcentaje / 100.0);
-            var sube = new DoubleAnimation(y, TimeSpan.FromMilliseconds(1100)) { EasingFunction = new BackEase { Amplitude = 0.35 } };
-            olaDelante.BeginAnimation(TranslateTransform.YProperty, sube);
-            olaDetras.BeginAnimation(TranslateTransform.YProperty, sube);
+            // Nunca menos del 6 %, para que se vea que queda algo
+            var lleno = new Rect(0, 0, ancho * Math.Max(6, porcentaje) / 100, forma.Rect.Height);
+            corte.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(lleno, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase() });
         }
         if (moviendo != mover)
         {
-            olaDelante.BeginAnimation(TranslateTransform.XProperty, mover ? Corriente(0, -lado, 1.8) : null);
-            olaDetras.BeginAnimation(TranslateTransform.XProperty, mover ? Corriente(-lado, 0, 2.6) : null);
+            brillo.Visibility = mover ? Visibility.Visible : Visibility.Collapsed;
+            var d = new DoubleAnimation(-ancho * 0.5, ancho * 1.6, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(d, 24);
+            paso.BeginAnimation(TranslateTransform.XProperty, mover ? d : null);
         }
         nivel = porcentaje; cargando = corriente; moviendo = mover;
-    }
-
-    static DoubleAnimation Corriente(double de, double a, double segundos)
-    {
-        var d = new DoubleAnimation(de, a, TimeSpan.FromSeconds(segundos)) { RepeatBehavior = RepeatBehavior.Forever };
-        Timeline.SetDesiredFrameRate(d, 24);
-        return d;
     }
 }
 

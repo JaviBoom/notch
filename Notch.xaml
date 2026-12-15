@@ -226,7 +226,7 @@
     <Border x:Name="PanelBateria" Style="{StaticResource Panel}" Width="250">
       <StackPanel Margin="16,12,16,14">
         <DockPanel>
-          <Border x:Name="BolaGrande" Margin="0,4,16,0"/>
+          <Border x:Name="PilaGrande" Margin="0,4,16,0"/>
           <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="Porcentaje" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="34" FontWeight="SemiBold"/>
             <TextBlock x:Name="EstadoBateria" FontSize="13" Foreground="#A6A6A6" TextWrapping="Wrap"/>

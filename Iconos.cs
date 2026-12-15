@@ -142,7 +142,7 @@ class Iconos
             if (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))
                 celda.Children.Add(new Ellipse
                 {
-                    Width = 9, Height = 9, Fill = new SolidColorBrush(Bola.Rojo), Stroke = new SolidColorBrush(colores[i]), StrokeThickness = 1.5,
+                    Width = 9, Height = 9, Fill = new SolidColorBrush(Pila.Rojo), Stroke = new SolidColorBrush(colores[i]), StrokeThickness = 1.5,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(23, 0, 0, 21)
                 });
             Canvas.SetLeft(celda, izq);
