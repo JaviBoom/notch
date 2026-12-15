@@ -42,6 +42,45 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="Zona" TargetType="Border">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="Margin" Value="0,4"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#24FFFFFF"/></Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="Panel" TargetType="Border">
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Background" Value="#15191E"/>
+      <Setter Property="BorderBrush" Value="#343A41"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Margin" Value="0,0,4,56"/>
+      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+    </Style>
+    <Style x:Key="Fila" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="f" Background="{TemplateBinding Background}" CornerRadius="10" Padding="10,8">
+              <TextBlock Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="f" Property="Opacity" Value="0.8"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <ControlTemplate x:Key="Lleno" TargetType="RepeatButton">
       <Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="White"/></Border>
     </ControlTemplate>
@@ -98,25 +137,33 @@
           <MenuItem x:Name="Cerrar" Header="Cerrar y volver a la barra de Windows"/>
         </ContextMenu>
       </Border.ContextMenu>
-      <DockPanel LastChildFill="False">
-        <Border x:Name="Avisos" DockPanel.Dock="Right" MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="0,0,6,0" Background="#FF453A" VerticalAlignment="Center">
-          <TextBlock x:Name="NumAvisos" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <StackPanel x:Name="Reloj" DockPanel.Dock="Right" Background="Transparent" Margin="0,7,8,7">
-          <TextBlock x:Name="HoraMini" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-          <TextBlock x:Name="FechaMini" FontSize="11" Foreground="#C0C0C0" HorizontalAlignment="Right"/>
-        </StackPanel>
-        <StackPanel x:Name="Estado" DockPanel.Dock="Right" Orientation="Horizontal" Background="Transparent" Margin="0,0,10,0">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Border x:Name="ZonaRed" Style="{StaticResource Zona}">
           <TextBlock x:Name="IconoRed" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-          <TextBlock x:Name="IconoVolumen" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="9,0,9,0" VerticalAlignment="Center"/>
-          <Border x:Name="PilaMini" VerticalAlignment="Center"/>
-        </StackPanel>
-      </DockPanel>
+        </Border>
+        <Border x:Name="ZonaSonido" Style="{StaticResource Zona}">
+          <TextBlock x:Name="IconoVolumen" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+        </Border>
+        <Border x:Name="ZonaBateria" Style="{StaticResource Zona}"/>
+        <Border x:Name="ZonaCalendario" Style="{StaticResource Zona}">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="HoraMini" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+            <TextBlock x:Name="FechaMini" FontSize="11" Foreground="#C0C0C0" HorizontalAlignment="Right"/>
+          </StackPanel>
+        </Border>
+        <Border x:Name="ZonaAvisos" Style="{StaticResource Zona}" Margin="0,4,2,4">
+          <Grid MinWidth="18" VerticalAlignment="Center">
+            <TextBlock x:Name="Campana" Text="&#xE7ED;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="Avisos" Height="18" CornerRadius="9" Padding="5,0" Background="#FF453A">
+              <TextBlock x:Name="NumAvisos" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </Grid>
+        </Border>
+      </StackPanel>
     </Border>
 
     <!-- Lo que sube al pasar el ratón -->
-    <Border x:Name="PanelMusica" Width="372" Height="154" Margin="0,0,196,56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-            CornerRadius="16" Background="#15191E" BorderBrush="#343A41" BorderThickness="1">
+    <Border x:Name="PanelMusica" Style="{StaticResource Panel}" Width="372" Height="154">
       <Grid Margin="16,16,16,10">
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -145,20 +192,56 @@
       </Grid>
     </Border>
 
-    <Border x:Name="PanelSistema" Width="392" Margin="0,0,4,56" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-            CornerRadius="16" Background="#15191E" BorderBrush="#343A41" BorderThickness="1">
-      <StackPanel Margin="20,14,16,14">
-        <Grid Height="178">
+    <Border x:Name="PanelRed" Style="{StaticResource Panel}" Width="270">
+      <StackPanel Margin="16,14">
+        <TextBlock x:Name="NombreRed" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="EstadoRed" FontSize="12" Foreground="#A6A6A6" Margin="0,1,0,12"/>
+        <UniformGrid Columns="2" Margin="-3,0">
+          <Button x:Name="Wifi" Style="{StaticResource Fila}" Content="Wifi" Margin="3,0"/>
+          <Button x:Name="Bluetooth" Style="{StaticResource Fila}" Content="Bluetooth" Margin="3,0"/>
+        </UniformGrid>
+        <Button x:Name="CambiarRed" Style="{StaticResource Fila}" Content="Cambiar de red" Margin="-10,8,-10,-6"/>
+        <Button x:Name="Aparatos" Style="{StaticResource Fila}" Content="Dispositivos Bluetooth" Margin="-10,0,-10,-6"/>
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="PanelSonido" Style="{StaticResource Panel}" Width="300">
+      <StackPanel Margin="16,14">
+        <DockPanel>
+          <TextBlock x:Name="PorcentajeVolumen" DockPanel.Dock="Right" FontSize="13" Foreground="#A6A6A6" VerticalAlignment="Center"/>
+          <TextBlock Text="Sonido" FontSize="15" FontWeight="SemiBold"/>
+        </DockPanel>
+        <DockPanel Margin="-8,6,0,8">
+          <Button x:Name="SilencioSistema" FontSize="15" AutomationProperties.Name="Silenciar"/>
+          <Slider x:Name="VolumenSistema" Maximum="100" Margin="4,0,0,0" AutomationProperties.Name="Volumen"/>
+        </DockPanel>
+        <TextBlock Text="Salida" FontSize="12" Foreground="#A6A6A6" Margin="0,0,0,4"/>
+        <StackPanel x:Name="Salidas" Margin="-4,0"/>
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="PanelBateria" Style="{StaticResource Panel}" Width="250">
+      <StackPanel Margin="16,12,16,14">
+        <TextBlock x:Name="Porcentaje" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="38" FontWeight="SemiBold" Margin="-1,0,0,0"/>
+        <TextBlock x:Name="EstadoBateria" FontSize="13" Foreground="#A6A6A6"/>
+        <StackPanel x:Name="FilaBrillo" Margin="0,12,0,0">
+          <TextBlock Text="Brillo" FontSize="12" Foreground="#A6A6A6"/>
+          <DockPanel Margin="0,4,0,0">
+            <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <Slider x:Name="Brillo" Minimum="1" Maximum="100" AutomationProperties.Name="Brillo"/>
+          </DockPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="PanelCalendario" Style="{StaticResource Panel}" Width="392">
+        <Grid Height="178" Margin="20,14,16,10">
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="182"/></Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock x:Name="Hora" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="50" FontWeight="SemiBold" Margin="-2,0,0,0"/>
             <TextBlock x:Name="DiaSemana" FontSize="14" FontWeight="SemiBold" Foreground="#FF453A"/>
             <TextBlock x:Name="Fecha" FontSize="13" Foreground="#A6A6A6"/>
           </StackPanel>
-          <DockPanel VerticalAlignment="Bottom" Margin="-8,0,16,0">
-            <Button x:Name="SilencioSistema" FontSize="14" AutomationProperties.Name="Silenciar"/>
-            <Slider x:Name="VolumenSistema" Maximum="100" AutomationProperties.Name="Volumen"/>
-          </DockPanel>
           <DockPanel Grid.Column="1">
             <DockPanel DockPanel.Dock="Top" Margin="6,0,0,4">
               <Button x:Name="MesSiguiente" DockPanel.Dock="Right" Content="&#xE76C;" FontSize="10" Width="24" Height="24" AutomationProperties.Name="Mes siguiente"/>
@@ -168,11 +251,13 @@
             <UniformGrid x:Name="Dias" Columns="7" Rows="7"/>
           </DockPanel>
         </Grid>
-        <Border Height="1" Background="#2C3238" Margin="0,12,4,8"/>
-        <DockPanel Margin="0,0,0,2">
-          <Button x:Name="AbrirAjustes" DockPanel.Dock="Right" Style="{StaticResource Texto}" Content="Wifi y Bluetooth" FontSize="12"/>
-          <Button x:Name="AbrirAvisos" DockPanel.Dock="Right" Style="{StaticResource Texto}" Content="Ver todas" FontSize="12"/>
-          <TextBlock Text="Notificaciones" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </Border>
+
+    <Border x:Name="PanelAvisos" Style="{StaticResource Panel}" Width="360">
+      <StackPanel Margin="16,12,12,14">
+        <DockPanel>
+          <Button x:Name="BorrarAvisos" DockPanel.Dock="Right" Style="{StaticResource Texto}" Content="Borrar todas" FontSize="12"/>
+          <TextBlock Text="Notificaciones" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
         <StackPanel x:Name="ListaAvisos"/>
       </StackPanel>
