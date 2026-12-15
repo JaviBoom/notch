@@ -1,15 +1,19 @@
 # Notch
 
-Cambia la parte derecha de la barra de tareas de Windows 11 por una propia: música, red, volumen, batería, hora y notificaciones.
+Una barra de tareas propia para Windows 11: iconos, música, red, volumen, batería, hora y notificaciones.
 
 Cada icono abre su propio panel al pasar el ratón o al pulsarlo:
 
-- Música: controles, progreso y volumen.
+- Música: controles, progreso, volumen y la letra al ritmo de la canción.
 - Red: conexión, wifi y Bluetooth.
-- Sonido: volumen y salida (cascos, altavoces...).
+- Sonido: volumen y salida (cascos, altavoces...), con la batería de los cascos Bluetooth.
 - Batería: carga, tiempo que queda y brillo.
-- Hora: calendario.
-- Avisos: notificaciones, que se pueden borrar.
+- Hora: calendario y temporizador de estudio (25 minutos y 5 de descanso).
+- Avisos: notificaciones agrupadas. Al pulsar una se abre su programa.
+
+Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música.
+
+La letra viene de [LRCLIB](https://lrclib.net): solo se pide al abrir el panel de música, mandando el título y el artista.
 
 ## Uso
 

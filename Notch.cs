@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -148,6 +149,7 @@ class Notch
         El<Button>("Aparatos").Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
+        El<Button>("Estudiar").Click += (o, e) => { finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
@@ -391,7 +393,7 @@ class Notch
         try
         {
             var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
-            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, null, 2.8);
+            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, CargaDe(aparato.Name, await Cargas()), 2.8);
         }
         catch (Exception) { } // se ha desconectado mientras se leía
     }
@@ -418,6 +420,7 @@ class Notch
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Red) LeerRed();
         if (v == Vista.Sonido) LeerSalidas();
+        if (v == Vista.Musica) BuscarLetra();
         if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
         foreach (var p in paneles)
         {
@@ -523,8 +526,34 @@ class Notch
                 fila.Click += (o, e) => { Audio.Elegir(id); LeerSalidas(); LeerVolumen(); };
                 lista.Children.Add(fila);
             }
+            var cargas = await Cargas();
+            foreach (Button fila in lista.Children)
+            {
+                string nombre = (string)fila.Content, carga = CargaDe(nombre, cargas);
+                if (carga != null && !nombre.EndsWith("%")) fila.Content = nombre + "   " + carga;
+            }
         }
         catch (Exception) { } // se ha desconectado uno mientras se leía
+    }
+
+    const string ClaveCarga = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+
+    // La batería de los aparatos Bluetooth que la dicen. Viene en su parte de manos libres: "Anker soundcore Q31i Hands-Free AG"
+    static async Task<Dictionary<string, int>> Cargas()
+    {
+        var cargas = new Dictionary<string, int>();
+        var todos = await DeviceInformation.FindAllAsync("System.Devices.DeviceInstanceId:~<\"BTHENUM\"", new[] { ClaveCarga }, DeviceInformationKind.Device).Esperar();
+        foreach (var d in todos)
+        {
+            object v;
+            if (d.Properties.TryGetValue(ClaveCarga, out v) && v is byte) cargas[Regex.Replace(d.Name, " Hands-Free.*", "")] = (byte)v;
+        }
+        return cargas;
+    }
+
+    static string CargaDe(string salida, Dictionary<string, int> cargas)
+    {
+        return cargas.Where(c => salida.Contains(c.Key)).Select(c => c.Value + " %").FirstOrDefault();
     }
 
     // De \\?\SWD#MMDEVAPI#{0.0.0.00000000}.{...}#{...} interesa lo del medio
@@ -574,7 +603,7 @@ class Notch
         El<TextBlock>("Hora").Text = El<TextBlock>("HoraMini").Text = ahora.ToString("H:mm", Es);
         El<TextBlock>("DiaSemana").Text = Mayuscula(ahora.ToString("dddd", Es));
         El<TextBlock>("Fecha").Text = ahora.ToString("d 'de' MMMM", Es);
-        El<TextBlock>("FechaMini").Text = ahora.ToString("ddd d MMM", Es).Replace(".", "");
+        PintarEstudio(ahora);
         PintarMes();
 
         Win32.Energia e;
@@ -593,6 +622,33 @@ class Notch
             El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : "Cargando") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
         }
         if (tic % 50 == 0) El<TextBlock>("IconoRed").Text = IconoRed();
+    }
+
+    static readonly TimeSpan Estudio = TimeSpan.FromMinutes(25), Descanso = TimeSpan.FromMinutes(5);
+    DateTime? finEstudio; // null si está parado
+    bool descansando;
+
+    // La cuenta atrás sale donde la fecha, para no ocupar más sitio
+    void PintarEstudio(DateTime ahora)
+    {
+        if (finEstudio != null && ahora >= finEstudio)
+        {
+            if (ahora - finEstudio > TimeSpan.FromMinutes(5)) finEstudio = null; // el portátil ha estado suspendido
+            else
+            {
+                descansando = !descansando;
+                finEstudio = ahora + (descansando ? Descanso : Estudio);
+                System.Media.SystemSounds.Asterisk.Play();
+                Avisar("estudio", "\uE916", descansando ? "A descansar" : "A estudiar", (descansando ? Descanso : Estudio).Minutes + " minutos", -1, null, 6);
+            }
+        }
+        var mini = El<TextBlock>("FechaMini");
+        bool va = finEstudio != null;
+        string queda = va ? Tiempo(Math.Ceiling((finEstudio.Value - ahora).TotalSeconds)) : "";
+        mini.Text = va ? queda : ahora.ToString("ddd d MMM", Es).Replace(".", "");
+        mini.Foreground = !va ? Gris : descansando ? Pila.Cargando : Brushes.White; // solo la cuenta: con más texto no cabe el wifi
+        El<TextBlock>("Estudio").Text = !va ? "25 minutos de estudio y 5 de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
+        El<Button>("Estudiar").Content = va ? "Parar" : "Empezar";
     }
 
     static string Duracion(int segundos)
@@ -802,6 +858,7 @@ class Notch
             {
                 bool otra = cancion != "" && sonando;
                 cancion = nueva;
+                letra = null;
                 titulo.Text = tituloMini.Text = datos.Title;
                 artista.Text = datos.Artist;
                 PonerCaratula(null);
@@ -837,10 +894,70 @@ class Notch
                 llevas.Text = Tiempo(progreso.Value);
                 total.Text = Tiempo(fin);
                 linea.Width = Math.Max(0, musica.ActualWidth - 14) * progreso.Value / fin;
+                if (vista == Vista.Musica) { BuscarLetra(); PintarLetra(); }
             }
         }
         catch (Exception) { sesion = null; SinMusica(); } // el reproductor se cerró a mitad: se reintenta en medio segundo
         finally { leyendo = false; }
+    }
+
+    class Verso { public double Cuando; public string Texto; }
+    List<Verso> letra; // null: sin buscar todavía. Vacía: no la tiene
+    static readonly System.Net.Http.HttpClient web = CrearWeb();
+
+    static System.Net.Http.HttpClient CrearWeb()
+    {
+        System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+        return new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10), BaseAddress = new Uri("https://lrclib.net/api/") };
+    }
+
+    // Solo al abrir el panel de música y una vez por canción. Se manda el título y el artista, nada más
+    async void BuscarLetra()
+    {
+        if (letra != null || cancion == "" || progreso.Maximum <= 10) return; // sin duración no se sabe si es la misma versión
+        letra = new List<Verso>();
+        PintarLetra();
+        string cual = cancion;
+        double dura = progreso.Maximum;
+        try
+        {
+            string limpio = Regex.Replace(titulo.Text, @"\s*[\(\[].*", ""), primero = Regex.Split(artista.Text, @"\s*(?:,|&| y | feat| ft|•)", RegexOptions.IgnoreCase)[0];
+            if (limpio == "") limpio = titulo.Text;
+            string texto = await web.GetStringAsync("search?track_name=" + Uri.EscapeDataString(limpio) + "&artist_name=" + Uri.EscapeDataString(primero));
+            var versos = await Task.Run(() => ElegirLetra(texto, dura));
+            if (cual != cancion) return; // ya suena otra
+            letra = versos;
+            PintarLetra();
+        }
+        catch (Exception) { } // sin internet o el servicio no contesta: se queda sin letra
+    }
+
+    // La que tenga tiempos y dure lo mismo: si no, iría descuadrada
+    static List<Verso> ElegirLetra(string json, double dura)
+    {
+        var mejor = Windows.Data.Json.JsonArray.Parse(json).Select(v => v.GetObject())
+            .Where(o => o.GetNamedValue("syncedLyrics").ValueType == Windows.Data.Json.JsonValueType.String && o.GetNamedValue("duration").ValueType == Windows.Data.Json.JsonValueType.Number)
+            .OrderBy(o => Math.Abs(o.GetNamedNumber("duration") - dura)).FirstOrDefault();
+        return mejor == null || Math.Abs(mejor.GetNamedNumber("duration") - dura) > 4 ? new List<Verso>() : Versos(mejor.GetNamedString("syncedLyrics"));
+    }
+
+    static List<Verso> Versos(string lrc)
+    {
+        return Regex.Matches(lrc, @"^\[(\d+):(\d+(?:\.\d+)?)\][ ]*([^\r\n]*)", RegexOptions.Multiline).Cast<Match>()
+            .Select(m => new Verso { Cuando = int.Parse(m.Groups[1].Value) * 60 + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), Texto = m.Groups[3].Value }).ToList();
+    }
+
+    void PintarLetra()
+    {
+        bool hay = letra != null && letra.Count > 0;
+        El<StackPanel>("Letra").Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
+        if (!hay) return;
+        int i = letra.FindLastIndex(v => v.Cuando <= progreso.Value + 0.3); // se mira dos veces por segundo: un pelín adelantada
+        Func<int, string> verso = k => k < 0 || k >= letra.Count ? " " : letra[k].Texto == "" ? "♪" : letra[k].Texto;
+        El<TextBlock>("LetraAntes").Text = verso(i - 1);
+        El<TextBlock>("LetraAhora").Text = verso(i);
+        El<TextBlock>("LetraAhora").Foreground = color;
+        El<TextBlock>("LetraLuego").Text = verso(i + 1);
     }
 
     // Windows solo avisa de la posición de vez en cuando; entre avisos se calcula con el reloj
@@ -935,6 +1052,7 @@ class Notch
             && Iconos.Ventanas("Brave: 2 ventanas en ejecución anclado") == 2 && Iconos.Ventanas("WhatsApp anclado") == 0 && Iconos.Ventanas("Nota: 3 cosas: 1 ventana en ejecución") == 1
             && IdAudio(@"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{ab}#{cd}") == "{0.0.0.00000000}.{ab}" && Duracion(12000) == "3 h 20 min" && Duracion(300) == "5 min"
             && Tiempo(65) == "1:05" && Tiempo(3661) == "1:01:01"
+            && Versos("[ar:X]\n[00:12.50] Uno\r\n[01:02.00]\n").Select(v => v.Cuando + v.Texto).SequenceEqual(new[] { 12.5 + "Uno", 62 + "" })
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien ? 0 : 1;
     }
@@ -1015,6 +1133,7 @@ class Pila : StackPanel
 {
     public static readonly Color Rojo = Color.FromRgb(0xFF, 0x45, 0x3A);
     static readonly Color Verde = Color.FromRgb(0x30, 0xD1, 0x58), Blanco = Color.FromRgb(0xF2, 0xF2, 0xF2);
+    public static readonly Brush Cargando = new SolidColorBrush(Verde);
     readonly double ancho;
     readonly Border relleno;
     readonly RectangleGeometry corte, forma;
