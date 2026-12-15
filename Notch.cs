@@ -42,7 +42,6 @@ class Notch
     readonly ContextMenu menu;
 
     static readonly CultureInfo Es = new CultureInfo("es-ES");
-    static readonly Color Gris = Color.FromRgb(0x3A, 0x3A, 0x3A);
     readonly Random azar = new Random();
     readonly StackPanel barras;
     readonly DockPanel aviso;
@@ -60,7 +59,7 @@ class Notch
     int intentosCaratula, tic;
     Vista vista;
     bool leyendo, sincronizando, hayMusica;
-    DateTime abiertoHasta, pastillaHasta, encimaDesde = DateTime.MaxValue, ultimaVezSonando;
+    DateTime abiertoHasta, pastillaHasta, encimaDesde = DateTime.MaxValue, ultimaVezSonando, ultimaSesion;
 
     T El<T>(string nombre) { return (T)win.FindName(nombre); }
 
@@ -90,7 +89,11 @@ class Notch
 
         anterior.Click += (o, e) => Orden(s => s.TrySkipPreviousAsync().Esperar());
         siguiente.Click += (o, e) => Orden(s => s.TrySkipNextAsync().Esperar());
-        pausa.Click += (o, e) => Orden(s => s.TryTogglePlayPauseAsync().Esperar());
+        pausa.Click += (o, e) =>
+        {
+            pausa.Content = sonando ? "\uE768" : "\uE769"; // sin esperar a que conteste el reproductor
+            Orden(s => s.TryTogglePlayPauseAsync().Esperar());
+        };
         progreso.PreviewMouseLeftButtonUp += (o, e) =>
         {
             long t = TimeSpan.FromSeconds(progreso.Value).Ticks;
@@ -171,7 +174,7 @@ class Notch
     void Poner(Vista v)
     {
         if (v == Vista.Pastilla && sonando) MoverBarras();
-        if (!hayMusica) { linea.Width = AnchoRaya; linea.Background = new SolidColorBrush(Gris); }
+        if (!hayMusica) linea.Width = 0;
         El<Button>("VerMusica").Visibility = hayMusica ? Visibility.Visible : Visibility.Hidden;
         if (v == vista) return;
 
@@ -187,7 +190,7 @@ class Notch
         var curva = crece ? (EasingFunctionBase)new BackEase { Amplitude = 0.3 } : new QuinticEase();
         Animar(pastilla, FrameworkElement.WidthProperty, ancho[(int)v], 380, curva);
         Animar(pastilla, FrameworkElement.HeightProperty, alto[(int)v], 380, curva);
-        Ver(linea, v == Vista.Raya);
+        Ver(El<Grid>("Raya"), v == Vista.Raya);
         Ver(mini, v == Vista.Pastilla && !enAviso);
         Ver(aviso, v == Vista.Pastilla && enAviso);
         Ver(grande, v == Vista.Musica);
@@ -297,6 +300,14 @@ class Notch
         try { await accion(sesion); } catch (Exception) { } // el reproductor se acaba de cerrar: LeerMusica lo detecta
     }
 
+    // Entre canción y canción el navegador desaparece un par de segundos: no hay que tomarlo como que se acabó la música
+    void SinMusica()
+    {
+        if (DateTime.Now - ultimaSesion < TimeSpan.FromSeconds(5)) return;
+        hayMusica = sonando = false;
+        cancion = "";
+    }
+
     async void LeerMusica()
     {
         if (leyendo) return;
@@ -306,14 +317,16 @@ class Notch
             if (gestor == null) gestor = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().Esperar();
             // La que está sonando manda; si no suena ninguna, la última que usó Windows
             sesion = gestor.GetSessions().FirstOrDefault(s => s.GetPlaybackInfo().PlaybackStatus == Estado.Playing) ?? gestor.GetCurrentSession();
-            if (sesion == null) { hayMusica = sonando = false; cancion = ""; return; }
+            if (sesion == null) { SinMusica(); return; }
 
             var info = sesion.GetPlaybackInfo();
             sonando = info.PlaybackStatus == Estado.Playing;
             if (sonando) ultimaVezSonando = DateTime.Now;
 
             var datos = await sesion.TryGetMediaPropertiesAsync().Esperar();
-            hayMusica = !string.IsNullOrEmpty(datos.Title) && DateTime.Now - ultimaVezSonando < MaxEnPausa;
+            if (string.IsNullOrEmpty(datos.Title)) { SinMusica(); return; }
+            ultimaSesion = DateTime.Now;
+            hayMusica = DateTime.Now - ultimaVezSonando < MaxEnPausa;
 
             string nueva = datos.Title + "|" + datos.Artist;
             if (nueva != cancion)
@@ -341,7 +354,7 @@ class Notch
             var t = sesion.GetTimelineProperties();
             double fin = (t.EndTime - t.StartTime).TotalSeconds;
             filaProgreso.Visibility = fin > 0 ? Visibility.Visible : Visibility.Hidden;
-            linea.Width = AnchoRaya;
+            linea.Width = 0;
             linea.Background = color;
             if (fin > 0)
             {
@@ -356,7 +369,7 @@ class Notch
             }
             if (vista == Vista.Musica) LeerVolumen();
         }
-        catch (Exception) { sesion = null; hayMusica = sonando = false; } // el reproductor se cerró a mitad: se reintenta en medio segundo
+        catch (Exception) { sesion = null; SinMusica(); } // el reproductor se cerró a mitad: se reintenta en medio segundo
         finally { leyendo = false; }
     }
 

@@ -85,7 +85,10 @@
       </ContextMenu>
     </Border.ContextMenu>
     <Grid>
-      <Border x:Name="Linea" Height="3" Background="White" CornerRadius="0,0,1.5,1.5" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+      <Grid x:Name="Raya">
+        <Border Height="3" Background="#5A5A5A" VerticalAlignment="Top"/>
+        <Border x:Name="Linea" Height="3" Background="White" CornerRadius="0,0,1.5,1.5" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+      </Grid>
       <Grid x:Name="Mini" Opacity="0" Margin="10,0,14,0" Height="30" VerticalAlignment="Top">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Border x:Name="CaratulaMini" Width="20" Height="20" CornerRadius="4" Background="#2A2A2A"/>
