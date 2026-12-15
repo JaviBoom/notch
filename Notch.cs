@@ -55,7 +55,7 @@ class Notch
     readonly StackPanel[] barras;
     readonly Random azar = new Random();
     double pico = 0.1;
-    bool enchufado; // las animaciones continuas solo van con el cargador puesto
+    volatile bool enchufado; // las animaciones continuas solo van con el cargador puesto
 
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
@@ -64,7 +64,7 @@ class Notch
     Vista vista, vistaForzada;
     bool leyendo, leyendoAvisos, sincronizando, hayMusica, sonando, sincBrillo, mandandoBrillo;
     int brilloPedido;
-    DateTime abiertoHasta, encimaDesde, ultimaVezSonando, ultimaSesion;
+    DateTime abiertoHasta, encimaDesde, ultimaVezSonando = DateTime.Now, ultimaSesion;
     SolidColorBrush color = Brushes.White; // sale de la carátula
     volatile Barra barra; // lo rellena otro hilo
 
@@ -147,7 +147,7 @@ class Notch
         // No roba el foco al hacer clic ni sale en Alt+Tab
         Win32.SetWindowLong(ventana, -20, Win32.GetWindowLong(ventana, -20) | 0x08000000 | 0x80);
 
-        new Thread(() => { while (true) { barra = Barra.Leer(); Thread.Sleep(1500); } }) { IsBackground = true }.Start();
+        new Thread(() => { while (true) { barra = Barra.Leer(); Thread.Sleep(enchufado ? 1500 : 4000); } }) { IsBackground = true }.Start();
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
@@ -160,7 +160,8 @@ class Notch
     {
         if (tic % 5 == 0) LeerMusica();
         if (tic % 10 == 0) { LeerReloj(); LeerVolumen(); Colocar(); }
-        if (tic % 30 == 0) LeerAvisos();
+        if (tic % 50 == 0) PintarFondo();
+        if (tic % (enchufado ? 30 : 100) == 0) LeerAvisos();
         tic++;
 
         bool ver = barra != null && !Win32.PantallaCompleta();
@@ -194,13 +195,24 @@ class Notch
         sistema.Visibility = Visibility.Visible;
         sistema.Height = alto;
         sistema.Width = (b.Fin - b.Sistema) * f;
-        sistema.Background = new LinearGradientBrush(Win32.ColorEn(b.Sistema - 3, b.Arriba + 6), Win32.ColorEn(b.Fin + 2, b.Arriba + 6), 0);
+        if (sistema.Background == null) PintarFondo();
 
         double libre = (b.Bandeja - b.Iconos) * f - 16;
         musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
         musica.MaxWidth = Math.Max(0, libre);
         musica.Height = alto - 8;
         musica.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
+    }
+
+    // Copia el color de la barra a los dos lados, porque cambia con el fondo de pantalla
+    void PintarFondo()
+    {
+        var b = barra;
+        if (b == null) return;
+        Color izq = Win32.ColorEn(b.Sistema - 3, b.Arriba + 6), der = Win32.ColorEn(b.Fin + 2, b.Arriba + 6);
+        var antes = sistema.Background as LinearGradientBrush;
+        if (antes != null && antes.GradientStops[0].Color == izq && antes.GradientStops[1].Color == der) return;
+        sistema.Background = new LinearGradientBrush(izq, der, 0);
     }
 
     void Poner(Vista v)
@@ -216,10 +228,10 @@ class Notch
         {
             if (p.Key == v)
             {
-                // Centrado sobre su icono, sin salirse por la derecha
+                // Centrado sobre su icono, sin salirse por ningún lado
                 var z = zonas[v];
                 double centro = z.TranslatePoint(new Point(z.ActualWidth / 2, 0), win).X;
-                p.Value.Margin = new Thickness(0, 0, Math.Max(4, win.Width - centro - p.Value.Width / 2), 56);
+                p.Value.Margin = new Thickness(0, 0, Math.Max(4, Math.Min(win.Width - p.Value.Width - 4, win.Width - centro - p.Value.Width / 2)), 56);
             }
             Ver(p.Value, p.Key == v);
         }
@@ -372,7 +384,7 @@ class Notch
         if (hay)
         {
             bool corriente = e.Corriente == 1;
-            bola.Pintar(e.Porcentaje, corriente, corriente);
+            bola.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100); // llena, se para
             bolaGrande.Pintar(e.Porcentaje, corriente, corriente && vista == Vista.Bateria);
             numBateria.Text = e.Porcentaje.ToString();
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
