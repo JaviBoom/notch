@@ -9,6 +9,8 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Sin probar en el sobremesa (sin batería y quizá con otra resolución).
 - Cada zona tiene su propio panel: a Javier no le gusta el menú conjunto de Windows.
 - Pendientes en las issues.
+- El repo es público: nada privado en commits, aquí ni en las issues. La descarga es un zip con `Notch.exe` en las releases, compilado del commit que se publica.
+- Por comprobar en otro PC: las notificaciones. Solo se mira si hay permiso (`GetAccessStatus`), nunca se pide, así que puede que ahí salga siempre "No hay nada nuevo".
 
 ## Cómo va
 
