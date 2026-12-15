@@ -511,8 +511,11 @@ class Notch
     // Siguen el volumen de lo que suena. El reparto entre barras es al azar, con las del centro más altas
     void MoverBarras()
     {
+        // Sin cable no están: ni se miden ni se pintan
+        foreach (var b in barras) if ((b.Visibility == Visibility.Visible) != animar) b.Visibility = animar ? Visibility.Visible : Visibility.Collapsed;
+        if (!animar) return;
         bool suena = sonando && musica.IsVisible && islaQue == "";
-        double nivel = suena && animar ? Audio.Nivel() : 0;
+        double nivel = suena ? Audio.Nivel() : 0;
         pico = Math.Max(0.05, Math.Max(nivel, pico * 0.99)); // para que también se muevan con la música baja
         double[] forma = { 0.55, 0.85, 1, 0.8, 0.5 };
         for (int g = 0; g < barras.Length; g++)
@@ -522,7 +525,6 @@ class Notch
             {
                 var b = (Border)barras[g].Children[i];
                 double alto = 3 + Math.Round(15 * Math.Pow(nivel / pico, 1.5) * forma[i] * (0.45 + 0.55 * azar.NextDouble()));
-                if (suena && !animar) alto = 3 + Math.Round(10 * forma[i]); // dibujo fijo
                 var tinta = g == 0 && Tono.Claro ? Tono.Tinta : color; // los colores de la carátula están aclarados para leerse sobre negro
                 if (b.Background != tinta) b.Background = tinta;
                 if (alto == b.Height) continue;
