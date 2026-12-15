@@ -11,6 +11,8 @@ if ((Start-Process "$PSScriptRoot\Notch.nuevo.exe" --prueba -Wait -PassThru).Exi
 # Hasta aquí sigue abierta la anterior: solo se cambia si la nueva va bien
 Get-Process Notch -ErrorAction Ignore | Where-Object Path -eq "$PSScriptRoot\Notch.exe" | Stop-Process -PassThru | Wait-Process
 # Windows tarda un momento en soltar el archivo de un programa recién cerrado
-foreach ($i in 1..20) { try { Copy-Item "$PSScriptRoot\Notch.nuevo.exe" "$PSScriptRoot\Notch.exe" -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 250 } }
+$copiado = $false
+foreach ($i in 1..20) { try { Copy-Item "$PSScriptRoot\Notch.nuevo.exe" "$PSScriptRoot\Notch.exe" -Force -ErrorAction Stop; $copiado = $true; break } catch { Start-Sleep -Milliseconds 250 } }
+if (-not $copiado) { Start-Process "$PSScriptRoot\Notch.exe"; 'No se ha podido cambiar Notch.exe: sigue la versión anterior'; exit 1 }
 Remove-Item "$PSScriptRoot\Notch.nuevo.exe"
 Start-Process "$PSScriptRoot\Notch.exe"

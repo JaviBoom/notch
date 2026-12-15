@@ -114,7 +114,7 @@ class Iconos
         celdas.Clear();
         Win32.Punto raton;
         bool hayRaton = Win32.GetCursorPos(out raton);
-        double antes = 0;
+        double antes = b.Botones[0].Caja.Left * f; // con los iconos centrados, a la izquierda puede estar el tiempo de Windows
         for (int i = 0; i < b.Botones.Count; i++)
         {
             var x = b.Botones[i];
@@ -139,7 +139,7 @@ class Iconos
             dibujo.VerticalAlignment = VerticalAlignment.Center;
             celda.Children.Add(dibujo);
             celda.Children.Add(Puntos(Ventanas(x.Nombre), esActiva));
-            if (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))
+            if (conAvisos.Contains(x.Id) || (atencion.Contains(x.Id) && Ventanas(x.Nombre) > 0))
                 celda.Children.Add(new Ellipse
                 {
                     Width = 9, Height = 9, Fill = new SolidColorBrush(Pila.Rojo), Stroke = new SolidColorBrush(colores[i]), StrokeThickness = 1.5,
@@ -178,8 +178,10 @@ class Iconos
         if (!id.StartsWith("Appid: ")) return null;
 
         ImageSource img;
-        if (!iconos.TryGetValue(id, out img)) iconos[id] = img = Aplicacion.Icono(id.Substring(7), nombre, (int)Math.Round(26 / f));
-        if (img == null) return null;
+        int lado = (int)Math.Round(26 / f);
+        if (!iconos.TryGetValue(id + lado, out img)) img = Aplicacion.Icono(id.Substring(7), nombre, lado);
+        if (img == null) return null; // no se guarda: recién encendido el PC puede fallar y luego ir bien
+        iconos[id + lado] = img;
         // A su tamaño exacto en píxeles, para que salga nítido
         return new Image { Source = img, Width = img.Width * f, Height = img.Height * f };
     }
@@ -279,7 +281,7 @@ static class Aplicacion
             hallada = h; // van de delante a atrás: la primera es la última que se usó
             return false;
         }, IntPtr.Zero);
-        if (hallada == IntPtr.Zero) { System.Diagnostics.Process.Start("explorer.exe", @"shell:AppsFolder\" + id.Substring(7)); return; }
+        if (hallada == IntPtr.Zero) { System.Diagnostics.Process.Start("explorer.exe", "\"shell:AppsFolder\\" + id.Substring(7).Replace("\"", "") + "\""); return; }
         if (IsIconic(hallada)) ShowWindow(hallada, 9);
         Win32.SetForegroundWindow(hallada);
     }
@@ -339,7 +341,7 @@ static class Aplicacion
 
             var cabecera = new Cabecera { Tamano = 40, Ancho = m.Ancho, Alto = -m.Alto, Planos = 1, Bits = 32 };
             var px = new byte[m.Ancho * m.Alto * 4];
-            dc = CreateCompatibleDC(IntPtr.Zero);
+            dc = Win32.CreateCompatibleDC(IntPtr.Zero);
             if (GetDIBits(dc, mapa, 0, (uint)m.Alto, px, ref cabecera, 0) == 0) return null;
             // Los iconos antiguos vienen sin transparencia: todo a cero
             // y algunos traen el color sin multiplicar por la transparencia, que dejaría los bordes dentados
@@ -355,8 +357,8 @@ static class Aplicacion
         }
         finally
         {
-            if (dc != IntPtr.Zero) DeleteDC(dc);
-            if (mapa != IntPtr.Zero) DeleteObject(mapa);
+            if (dc != IntPtr.Zero) Win32.DeleteDC(dc);
+            if (mapa != IntPtr.Zero) Win32.DeleteObject(mapa);
             if (fabrica != null) Marshal.ReleaseComObject(fabrica);
         }
     }
@@ -387,8 +389,5 @@ static class Aplicacion
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr proceso, ref int n, StringBuilder s);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetObject(IntPtr h, int n, out Mapa m);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
     [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr mapa, uint desde, uint lineas, byte[] px, ref Cabecera c, uint uso);
 }

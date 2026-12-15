@@ -39,7 +39,7 @@ class Notch
 {
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
     const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
-    static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5);
+    static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5), Paciencia = TimeSpan.FromSeconds(15);
     static readonly CultureInfo Es = new CultureInfo("es-ES");
 
     readonly Window win, winPaneles;
@@ -61,14 +61,17 @@ class Notch
     int volumenAntes = -1;
     readonly Random azar = new Random();
     double pico = 0.1;
-    volatile bool enchufado; // las animaciones continuas solo van con el cargador puesto
+    volatile bool oculta; // hay un juego o un vídeo a pantalla completa
+    bool enchufado, ahorro, animar; // las animaciones continuas solo van con el cargador puesto y sin ahorro de energía
+    int repintarHasta;
 
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
     string cancion = "", mesPintado, avisosPintados;
     int intentosCaratula, tic, mesVisto;
     Vista vista, vistaForzada;
-    bool leyendo, leyendoAvisos, sincronizando, hayMusica, sonando, sincBrillo, mandandoBrillo;
+    DateTime leyendo, leyendoAvisos; // desde cuándo; si Windows no contesta en 15 s se vuelve a intentar
+    bool sincronizando, hayMusica, sonando, sincBrillo, mandandoBrillo;
     int brilloPedido;
     DateTime abiertoHasta, encimaDesde, ultimaVezSonando = DateTime.Now, ultimaSesion;
     SolidColorBrush color = Brushes.White; // sale de la carátula
@@ -195,6 +198,7 @@ class Notch
             int fallos = 0;
             Action leer = () =>
             {
+                if (oculta) return;
                 var b = Barra.Leer();
                 // Un fallo suelto no significa nada: se quita lo nuestro si falla tres veces seguidas
                 fallos = b == null ? fallos + 1 : 0;
@@ -216,13 +220,14 @@ class Notch
         var vigia = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(10) };
         Action subir = () => { Enganchar(); espejo.Subir(); };
         vigia.Tick += (o, e) => { subir(); if (--quedan <= 0) vigia.Stop(); };
-        alCambiarVentana = (a, b, c, d, e, f, g) => { subir(); quedan = 50; vigia.Start(); };
+        alCambiarVentana = (a, b, c, d, e, f, g) => { oculta = false; subir(); quedan = 50; vigia.Start(); };
         Win32.SetWinEventHook(3, 3, IntPtr.Zero, alCambiarVentana, 0, 0, 0); // otra ventana delante
         Win32.SetWinEventHook(0x16, 0x17, IntPtr.Zero, alCambiarVentana, 0, 0, 0); // minimizar y restaurar, como al ir al escritorio y volver
         El<Border>("Escritorio").MouseLeftButtonDown += (o, e) => { quedan = 80; vigia.Start(); };
 
         Win32.BajarBarra();
         EscucharSonido();
+        NetworkChange.NetworkAddressChanged += (o, e) => win.Dispatcher.BeginInvoke(new Action(PintarRed));
 
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
@@ -234,17 +239,25 @@ class Notch
 
     void Tic()
     {
+        if (oculta)
+        {
+            // Una mirada por segundo y nada más, salvo el temporizador
+            if (++tic % 10 != 0) return;
+            oculta = Win32.PantallaCompleta();
+            if (oculta) { if (finEstudio != null) LeerReloj(); return; }
+        }
         if (tic % 5 == 0) LeerMusica();
         if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible); }
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
-        if (tic % (enchufado ? 30 : 100) == 0) LeerAvisos();
+        if (tic % 600 == 0) PintarRed(); // por si se escapa algún aviso
+        if (tic % (animar ? 30 : 100) == 0) LeerAvisos();
         tic++;
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
         Enganchar();
-        bool ver = barra != null && !Win32.PantallaCompleta();
+        bool ver = barra != null && !(oculta = Win32.PantallaCompleta());
         if (ver && !win.IsVisible) { Colocar(); win.Show(); winPaneles.Show(); }
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); winPaneles.Hide(); Win32.CartelDeWindows(true); }
         espejo.Mostrar(ver && iconosPropios && !barra.SeOculta);
@@ -382,7 +395,7 @@ class Notch
         // Con el brillo automático cambia de poco en poco y no hay que contarlo; las teclas van de 10 en 10
         if (antes != -1 && Math.Abs(b - antes) < 5) return;
         brilloAntes = b;
-        if (antes != -1 && islaQue != "cargador") Avisar("brillo", "\uE706", null, null, b, b.ToString(), 1.6);
+        if (antes != -1 && islaQue != "cargador" && islaQue != "ahorro") Avisar("brillo", "\uE706", null, null, b, b.ToString(), 1.6);
     }
 
     async void CambioSalida(string id)
@@ -393,7 +406,9 @@ class Notch
         try
         {
             var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
-            Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, CargaDe(aparato.Name, await Cargas()), 2.8);
+            string carga = CargaDe(aparato.Name, await Cargas());
+            if (id == MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)) // si no, ya ha cambiado otra vez
+                Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, carga, 2.8);
         }
         catch (Exception) { } // se ha desconectado mientras se leía
     }
@@ -451,7 +466,7 @@ class Notch
     void MoverBarras()
     {
         bool suena = sonando && musica.IsVisible && islaQue == "";
-        double nivel = suena && enchufado ? Audio.Nivel() : 0;
+        double nivel = suena && animar ? Audio.Nivel() : 0;
         pico = Math.Max(0.05, Math.Max(nivel, pico * 0.99)); // para que también se muevan con la música baja
         double[] forma = { 0.55, 0.85, 1, 0.8, 0.5 };
         for (int g = 0; g < barras.Length; g++)
@@ -461,7 +476,7 @@ class Notch
             {
                 var b = (Border)barras[g].Children[i];
                 double alto = 3 + Math.Round(15 * Math.Pow(nivel / pico, 1.5) * forma[i] * (0.45 + 0.55 * azar.NextDouble()));
-                if (suena && !enchufado) alto = 3 + Math.Round(10 * forma[i]); // dibujo fijo
+                if (suena && !animar) alto = 3 + Math.Round(10 * forma[i]); // dibujo fijo
                 if (b.Background != color) b.Background = color;
                 if (alto == b.Height) continue;
                 b.Height = alto; // a saltos de una décima: animarlo gasta el doble y apenas se nota
@@ -576,8 +591,8 @@ class Notch
         if (mandandoBrillo) return;
         mandandoBrillo = true;
         int mandado;
-        do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido);
-        mandandoBrillo = false;
+        try { do { mandado = brilloPedido; int m = mandado; await Task.Run(() => Pantalla.Poner(m)); } while (mandado != brilloPedido); }
+        finally { mandandoBrillo = false; }
     }
 
     // Se mueve pulsando en cualquier sitio, no solo en la bolita, que mide 10
@@ -608,20 +623,28 @@ class Notch
 
         Win32.Energia e;
         bool hay = Win32.GetSystemPowerStatus(out e) && (e.Bateria & 128) == 0 && e.Porcentaje <= 100; // el sobremesa no tiene
-        bool antes = enchufado;
+        bool antes = enchufado, antesAhorro = ahorro;
         enchufado = e.Corriente != 0;
+        ahorro = e.Ahorro == 1;
+        animar = enchufado && !ahorro;
+        if (ahorro != antesAhorro)
+        {
+            repintarHasta = tic + 50; // Windows quita o pone la transparencia de su barra poco a poco: hay que seguirle el color
+            if (tic > 20) Avisar("ahorro", "\uE83F", "Ahorro de energía", ahorro ? "Activado" : "Desactivado", -1, null, 2.8);
+        }
+        if (tic < repintarHasta) PintarFondo();
         zonas[Vista.Bateria].Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
         if (hay)
         {
             bool corriente = e.Corriente == 1;
             if (tic > 20 && antes != enchufado) // en los primeros segundos no ha cambiado nada: es que se acaba de leer
                 Avisar("cargador", corriente ? "\uE945" : "\uE83F", corriente ? "Cargando" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
-            pila.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100); // llena, se para
-            pilaGrande.Pintar(e.Porcentaje, corriente, corriente && e.Porcentaje < 100 && vista == Vista.Bateria);
+            pila.Pintar(e.Porcentaje, corriente, ahorro, corriente && animar && e.Porcentaje < 100); // llena, se para
+            pilaGrande.Pintar(e.Porcentaje, corriente, ahorro, corriente && animar && e.Porcentaje < 100 && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
             El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : "Cargando") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
+            if (ahorro) El<TextBlock>("EstadoBateria").Text += ", ahorrando energía";
         }
-        if (tic % 50 == 0) El<TextBlock>("IconoRed").Text = IconoRed();
     }
 
     static readonly TimeSpan Estudio = TimeSpan.FromMinutes(25), Descanso = TimeSpan.FromMinutes(5);
@@ -657,6 +680,12 @@ class Notch
         return h == 0 ? m + " min" : h + " h " + m + " min";
     }
 
+    async void PintarRed()
+    {
+        try { El<TextBlock>("IconoRed").Text = await Task.Run(() => IconoRed()); }
+        catch (NetworkInformationException) { } // está cambiando: avisará otra vez
+    }
+
     static string IconoRed()
     {
         var activas = NetworkInterface.GetAllNetworkInterfaces()
@@ -667,8 +696,8 @@ class Notch
 
     async void LeerAvisos()
     {
-        if (leyendoAvisos) return;
-        leyendoAvisos = true;
+        if (DateTime.Now - leyendoAvisos < Paciencia) return;
+        leyendoAvisos = DateTime.Now;
         try
         {
             var oyente = UserNotificationListener.Current;
@@ -679,7 +708,7 @@ class Notch
             PintarAvisos(todos.OrderByDescending(n => n.CreationTime).Select(Resumen).ToArray());
         }
         catch (Exception) { PintarAvisos(new string[0][]); } // sin servicio de notificaciones
-        finally { leyendoAvisos = false; }
+        finally { leyendoAvisos = DateTime.MinValue; }
     }
 
     static string IdAplicacion(UserNotification n)
@@ -835,8 +864,8 @@ class Notch
 
     async void LeerMusica()
     {
-        if (leyendo) return;
-        leyendo = true;
+        if (DateTime.Now - leyendo < Paciencia) return;
+        leyendo = DateTime.Now;
         try
         {
             if (gestor == null) gestor = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().Esperar();
@@ -859,6 +888,7 @@ class Notch
                 bool otra = cancion != "" && sonando;
                 cancion = nueva;
                 letra = null;
+                cancionDesde = DateTime.Now;
                 titulo.Text = tituloMini.Text = datos.Title;
                 artista.Text = datos.Artist;
                 PonerCaratula(null);
@@ -897,24 +927,28 @@ class Notch
                 if (vista == Vista.Musica) { BuscarLetra(); PintarLetra(); }
             }
         }
-        catch (Exception) { sesion = null; SinMusica(); } // el reproductor se cerró a mitad: se reintenta en medio segundo
-        finally { leyendo = false; }
+        catch (Exception) { sesion = null; gestor = null; SinMusica(); } // se cerró el reproductor o el servicio de Windows: se empieza de cero en medio segundo
+        finally { leyendo = DateTime.MinValue; }
     }
 
     class Verso { public double Cuando; public string Texto; }
+    DateTime cancionDesde;
     List<Verso> letra; // null: sin buscar todavía. Vacía: no la tiene
     static readonly System.Net.Http.HttpClient web = CrearWeb();
 
     static System.Net.Http.HttpClient CrearWeb()
     {
         System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
-        return new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10), BaseAddress = new Uri("https://lrclib.net/api/") };
+        return new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 2000000, BaseAddress = new Uri("https://lrclib.net/api/") };
     }
 
     // Solo al abrir el panel de música y una vez por canción. Se manda el título y el artista, nada más
     async void BuscarLetra()
     {
-        if (letra != null || cancion == "" || progreso.Maximum <= 10) return; // sin duración no se sabe si es la misma versión
+        // Recién cambiada, el reproductor aún da la duración de la anterior
+        if (letra != null || cancion == "" || (DateTime.Now - cancionDesde).TotalSeconds < 2) return;
+        // Solo canciones: que no salga a internet el título de cualquier vídeo que se vea en el navegador
+        if (artista.Text == "" || filaProgreso.Visibility != Visibility.Visible || progreso.Maximum < 30 || progreso.Maximum > 720) return;
         letra = new List<Verso>();
         PintarLetra();
         string cual = cancion;
@@ -1070,7 +1104,9 @@ class Notch
             app.DispatcherUnhandledException += (o, e) =>
             {
                 e.Handled = true;
-                try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "errores.log"), DateTime.Now + " " + e.Exception + "\r\n\r\n"); }
+                var registro = new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "errores.log"));
+                // Un fallo repetido diez veces por segundo llenaría el disco
+                try { if (!registro.Exists || registro.Length < 200000) File.AppendAllText(registro.FullName, DateTime.Now + " " + e.Exception + "\r\n\r\n"); }
                 catch (IOException) { }
             };
             new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
@@ -1132,7 +1168,7 @@ class Barra
 class Pila : StackPanel
 {
     public static readonly Color Rojo = Color.FromRgb(0xFF, 0x45, 0x3A);
-    static readonly Color Verde = Color.FromRgb(0x30, 0xD1, 0x58), Blanco = Color.FromRgb(0xF2, 0xF2, 0xF2);
+    static readonly Color Verde = Color.FromRgb(0x30, 0xD1, 0x58), Blanco = Color.FromRgb(0xF2, 0xF2, 0xF2), Amarillo = Color.FromRgb(0xFF, 0xD6, 0x0A);
     public static readonly Brush Cargando = new SolidColorBrush(Verde);
     readonly double ancho;
     readonly Border relleno;
@@ -1144,7 +1180,7 @@ class Pila : StackPanel
     readonly bool conNumero;
     int nivel = -1;
     bool? cargando;
-    bool moviendo;
+    bool ahorrando, moviendo;
 
     public Pila(double ancho, double alto, bool conNumero)
     {
@@ -1206,12 +1242,12 @@ class Pila : StackPanel
         paso.BeginAnimation(TranslateTransform.XProperty, d);
     }
 
-    public void Pintar(int porcentaje, bool corriente, bool mover)
+    public void Pintar(int porcentaje, bool corriente, bool ahorro, bool mover)
     {
         if (corriente && cargando == false) Llenar();
-        if (nivel == porcentaje && cargando == corriente && moviendo == mover) return;
+        if (nivel == porcentaje && cargando == corriente && ahorrando == ahorro && moviendo == mover) return;
 
-        var color = corriente ? Verde : porcentaje <= 20 ? Rojo : Blanco;
+        var color = ahorro ? Amarillo : corriente ? Verde : porcentaje <= 20 ? Rojo : Blanco;
         relleno.Background = new SolidColorBrush(color);
         for (int i = 0; i < 2; i++)
         {
@@ -1226,7 +1262,7 @@ class Pila : StackPanel
             corte.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(lleno, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase() });
         }
         brillo.Visibility = mover ? Visibility.Visible : Visibility.Collapsed;
-        nivel = porcentaje; cargando = corriente; moviendo = mover;
+        nivel = porcentaje; cargando = corriente; ahorrando = ahorro; moviendo = mover;
     }
 }
 
@@ -1318,13 +1354,11 @@ static class Win32
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern int GetPixel(IntPtr dc, int x, int y);
 
-    // Con Inicio abierto, Windows sube la barra a una capa a la que no llega ninguna ventana normal.
-    // Si la barra es nuestra dueña, subimos y bajamos con ella y siempre quedamos delante
     // A veces la barra se queda atascada en la capa alta y ahí no hay forma de engancharse: abrir y cerrar Inicio la baja
     public static async void BajarBarra()
     {
         int capa;
-        if (!GetWindowBand(FindWindow("Shell_TrayWnd", null), out capa) || capa == 1) return;
+        if (!GetWindowBand(FindWindow("Shell_TrayWnd", null), out capa) || capa == 1 || PantallaCompleta()) return; // no sacar a nadie de un juego
         Tecla(0x5B);
         await Task.Delay(500);
         var s = new StringBuilder(64);
@@ -1334,6 +1368,8 @@ static class Win32
 
     static void Tecla(byte k) { keybd_event(k, 0, 0, IntPtr.Zero); keybd_event(k, 0, 2, IntPtr.Zero); }
 
+    // Con Inicio abierto, Windows sube la barra a una capa a la que no llega ninguna ventana normal.
+    // Si la barra es nuestra dueña, subimos y bajamos con ella y siempre quedamos delante
     public static void Enganchar(IntPtr h)
     {
         var barra = FindWindow("Shell_TrayWnd", null);
