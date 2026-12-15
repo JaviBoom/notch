@@ -79,6 +79,7 @@ class Notch
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
     string cancion = "", mesPintado, avisosPintados;
+    string origen = ""; // el programa que suena
     int intentosCaratula, tic, mesVisto;
     Vista vista, vistaForzada;
     DateTime leyendo, leyendoAvisos; // desde cuándo; si Windows no contesta en 15 s se vuelve a intentar
@@ -156,11 +157,19 @@ class Notch
         musica.MouseEnter += (o, e) => musica.Background = new SolidColorBrush(Tono.Velo(0x1C));
         musica.MouseLeave += (o, e) => musica.Background = new SolidColorBrush(Tono.Velo(1));
 
+        caratula.MouseLeftButtonUp += (o, e) => { Poner(Vista.Nada); Aplicacion.Abrir("Appid: " + origen); };
         El<Button>("Wifi").Click += (o, e) => CambiarRadio(RadioKind.WiFi);
         El<Button>("Bluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
         // Para meter contraseñas o emparejar aparatos, mejor las ventanas de Windows
         El<Button>("CambiarRed").Click += (o, e) => AbrirWindows("ms-availablenetworks:");
         El<Button>("Aparatos").Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
+        // Windows no deja cambiar estos tres desde otro programa: se abre su ajuste
+        El<Button>("LuzNocturna").Click += (o, e) => AbrirWindows("ms-settings:nightlight");
+        El<Button>("Mezclador").Click += (o, e) => AbrirWindows("ms-settings:apps-volume");
+        El<Button>("NoMolestar").Click += (o, e) => AbrirWindows("ms-settings:notifications");
+        foreach (var m in Energia.Modos) { var modo = m; El<Button>(modo.Key).Click += (o, e) => { Energia.PonerModo(modo.Value); LeerEnergia(); }; }
+        El<Button>("Ahorrar").Click += (o, e) => { Energia.AhorrarSiempre(!Energia.AhorraSiempre()); LeerEnergia(); };
+        El<Button>("Microfono").Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }, 1); LeerMicrofono(); };
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
         El<Button>("Estudiar").Click += (o, e) => { finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
@@ -470,7 +479,8 @@ class Notch
         if (v == Vista.Nada) { mesVisto = 0; PintarMes(); }
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Red) LeerRed();
-        if (v == Vista.Sonido) LeerSalidas();
+        if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); }
+        if (v == Vista.Bateria) LeerEnergia();
         if (v == Vista.Musica) BuscarLetra();
         if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
         foreach (var p in paneles)
@@ -561,6 +571,25 @@ class Notch
         catch (Exception) { } // no ha dejado cambiarlo: LeerRed pinta cómo está de verdad
         LeerRed();
     }
+
+    void LeerEnergia()
+    {
+        var modo = Energia.Modo();
+        Ver("FilaModo", modo != null);
+        foreach (var m in Energia.Modos) El<Button>(m.Key).Background = m.Value == modo ? Encendido : Apagado;
+        El<Button>("Ahorrar").Background = Energia.AhorraSiempre() ? Encendido : Apagado;
+    }
+
+    void LeerMicrofono()
+    {
+        bool hay = false, mudo = false;
+        Audio.Usar(v => { v.GetMute(out mudo); hay = true; }, 1);
+        Ver("Microfono", hay);
+        El<Button>("Microfono").Content = mudo ? "Micrófono silenciado" : "Micrófono activado";
+        El<Button>("Microfono").Background = mudo ? Apagado : Encendido;
+    }
+
+    void Ver(string que, bool si) { El<FrameworkElement>(que).Visibility = si ? Visibility.Visible : Visibility.Collapsed; }
 
     async void LeerSalidas()
     {
@@ -926,6 +955,7 @@ class Notch
             var datos = await sesion.TryGetMediaPropertiesAsync().Esperar();
             if (string.IsNullOrEmpty(datos.Title)) { SinMusica(); return; }
             ultimaSesion = DateTime.Now;
+            PonerOrigen(sesion.SourceAppUserModelId);
             hayMusica = DateTime.Now - ultimaVezSonando < MaxEnPausa;
 
             string nueva = datos.Title + "|" + datos.Artist;
@@ -1077,6 +1107,16 @@ class Notch
             }
         }
         catch (Exception) { return null; } // sin carátula o formato raro: se queda el icono
+    }
+
+    // El icono del programa que suena, en la esquina de la carátula. Si Windows no lo da, no sale
+    async void PonerOrigen(string id)
+    {
+        if (id == origen) return;
+        origen = id;
+        El<Image>("Origen").Source = El<Image>("OrigenMini").Source = null;
+        var img = await Task.Run(() => Aplicacion.Icono(id, id, 64));
+        if (id == origen) El<Image>("Origen").Source = El<Image>("OrigenMini").Source = img;
     }
 
     void PonerCaratula(ImageSource img)
@@ -1558,10 +1598,64 @@ static class Win32
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int cual, out int valor, int tamano);
 }
 
+static class Energia
+{
+    // Los mismos tres de Configuración. Windows no publica estas dos funciones de modo: si fallan, la fila no sale
+    public static readonly Dictionary<string, Guid> Modos = new Dictionary<string, Guid>
+    {
+        { "Eficiencia", new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a") },
+        { "Equilibrado", Guid.Empty },
+        { "Rendimiento", new Guid("ded574b5-45a0-4f42-8737-46345c09c238") }
+    };
+    static Guid grupo = new Guid("de830923-a562-41af-a086-e3a2c6bad2da"), umbral = new Guid("e69653ca-cf7f-4f05-aa73-cb833fa90ad4");
+    const string Clave = @"HKEY_CURRENT_USER\Software\Notch";
+
+    public static Guid? Modo()
+    {
+        Guid g;
+        try { return PowerGetEffectiveOverlayScheme(out g) == 0 ? g : (Guid?)null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static void PonerModo(Guid modo) { PowerSetActiveOverlayScheme(modo); }
+
+    // El ahorro salta cuando la batería baja de un tanto por ciento. Con 100 salta siempre que no esté enchufado
+    public static bool AhorraSiempre() { return Umbral() == 100; }
+
+    public static void AhorrarSiempre(bool si)
+    {
+        uint antes = Umbral();
+        if (si && antes < 100) Microsoft.Win32.Registry.SetValue(Clave, "Ahorro", (int)antes);
+        uint nuevo = si ? 100 : (uint)(int)(Microsoft.Win32.Registry.GetValue(Clave, "Ahorro", 30) ?? 30);
+        ConPlan(p => { PowerWriteDCValueIndex(IntPtr.Zero, p, ref grupo, ref umbral, nuevo); PowerSetActiveScheme(IntPtr.Zero, p); });
+    }
+
+    static uint Umbral()
+    {
+        uint n = 0;
+        ConPlan(p => PowerReadDCValueIndex(IntPtr.Zero, p, ref grupo, ref umbral, out n));
+        return n;
+    }
+
+    static void ConPlan(Action<IntPtr> accion)
+    {
+        IntPtr plan;
+        if (PowerGetActiveScheme(IntPtr.Zero, out plan) != 0) return;
+        try { accion(plan); } finally { Marshal.FreeHGlobal(plan); }
+    }
+
+    [DllImport("powrprof.dll")] static extern uint PowerGetEffectiveOverlayScheme(out Guid modo);
+    [DllImport("powrprof.dll")] static extern uint PowerSetActiveOverlayScheme(Guid modo);
+    [DllImport("powrprof.dll")] static extern uint PowerGetActiveScheme(IntPtr raiz, out IntPtr plan);
+    [DllImport("powrprof.dll")] static extern uint PowerSetActiveScheme(IntPtr raiz, IntPtr plan);
+    [DllImport("powrprof.dll")] static extern uint PowerReadDCValueIndex(IntPtr raiz, IntPtr plan, ref Guid grupo, ref Guid cual, out uint n);
+    [DllImport("powrprof.dll")] static extern uint PowerWriteDCValueIndex(IntPtr raiz, IntPtr plan, ref Guid grupo, ref Guid cual, uint n);
+}
+
 static class Audio
 {
     // Se pide el dispositivo cada vez para seguir al que esté activo (cascos, altavoces)
-    public static void Usar(Action<IAudioEndpointVolume> accion) { Abrir(accion); }
+    public static void Usar(Action<IAudioEndpointVolume> accion, int flujo = 0) { Abrir(accion, flujo); }
 
     // Windows no da una forma oficial de cambiar la salida; esta interfaz es la que usan todos los programas que lo hacen
     public static void Elegir(string id)
@@ -1605,7 +1699,8 @@ static class Audio
         return n;
     }
 
-    static void Abrir<T>(Action<T> accion)
+    // flujo: 0 es lo que suena, 1 el micrófono
+    static void Abrir<T>(Action<T> accion, int flujo = 0)
     {
         object lista = null, v = null;
         IMMDevice d = null;
@@ -1613,7 +1708,7 @@ static class Audio
         {
             var id = typeof(T).GUID;
             lista = new MMDeviceEnumerator();
-            ((IMMDeviceEnumerator)lista).GetDefaultAudioEndpoint(0, 1, out d);
+            ((IMMDeviceEnumerator)lista).GetDefaultAudioEndpoint(flujo, 1, out d);
             d.Activate(ref id, 23, IntPtr.Zero, out v);
             accion((T)v);
         }

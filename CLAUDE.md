@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.11.0)
+## Estado (15 dic 2026, v0.12.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -49,3 +49,10 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
 - Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
 - Lo que falta por comprobar a mano está en la issue de pruebas.
+
+## Opciones de los paneles (v0.12.0)
+
+- Batería: modo de energía (`Energia`, funciones de `powrprof.dll` que Windows no publica) y "Ahorrar siempre con batería", que pone al 100 % el umbral del ahorro automático y al quitarlo devuelve el que había (guardado en `HKCU\Software\Notch`). Enchufado, ese umbral no enciende el ahorro: comprobado.
+- Sonido: silenciar el micrófono predeterminado.
+- Luz nocturna, no molestar y volumen por aplicación solo abren su ajuste: Windows no da forma oficial de cambiarlos.
+- El icono del programa que suena sale en la esquina de la carátula. Pulsar la carátula del panel abre ese programa, no la pestaña concreta.
