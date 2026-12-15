@@ -1,8 +1,8 @@
 # Notch
 
-Parte derecha de la barra de tareas para Windows 11. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
+Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.7.2)
+## Estado (15 dic 2026, v0.8.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -11,6 +11,13 @@ Parte derecha de la barra de tareas para Windows 11. WPF en C# 5, compilado con 
 - Pendientes en las issues.
 
 ## Cómo va
+
+- `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en el clic derecho de la parte derecha.
+- Estilo de los iconos, decidido por Javier: limpio, sin placas ni sombras, y que funcione por encima de todo.
+- Con Inicio abierto, Windows sube la barra a una capa (banda 6) a la que no llega ninguna ventana normal, y se queda ahí un rato. Por eso `Win32.Enganchar` hace a la barra dueña de nuestras ventanas. Solo vale si se engancha con la barra en la banda 1. Al mostrar el escritorio hay que volver a subir igualmente.
+- En esa capa la barra parece vacía para UI Automation: se lee su ventana interior (`InputSite`).
+- Si el Explorador se reinicia, se lleva nuestras ventanas y el programa se vuelve a abrir solo (sin probar).
+- No se ven las barras de progreso de descargas ni el número de mensajes que algunos programas ponen en su icono. Hay un punto rojo si tienen notificaciones o piden atención.
 
 - `Barra.Leer` busca los huecos con UI Automation. Si una actualización de Windows cambia los nombres, devuelve null y se queda la barra de Windows.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.

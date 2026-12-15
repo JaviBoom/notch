@@ -37,6 +37,7 @@ enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos }
 class Notch
 {
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
+    const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
     static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5);
     static readonly CultureInfo Es = new CultureInfo("es-ES");
 
@@ -67,6 +68,11 @@ class Notch
     DateTime abiertoHasta, encimaDesde, ultimaVezSonando = DateTime.Now, ultimaSesion;
     SolidColorBrush color = Brushes.White; // sale de la carátula
     volatile Barra barra; // lo rellena otro hilo
+    IntPtr barraVista;
+    readonly AutoResetEvent despierta = new AutoResetEvent(false);
+    readonly Iconos espejo = new Iconos();
+    HashSet<string> conAvisos = new HashSet<string>();
+    bool iconosPropios = (int)(Registry.GetValue(ClaveNotch, "Iconos", 1) ?? 1) == 1;
 
     T El<T>(string nombre) { return (T)win.FindName(nombre); }
 
@@ -94,6 +100,13 @@ class Notch
         carga.Children.Add(bola);
         carga.Children.Add(numBateria);
         zonas[Vista.Bateria].Child = carga;
+        El<Border>("Escritorio").MouseLeftButtonUp += (o, e) =>
+        {
+            var tipo = Type.GetTypeFromProgID("Shell.Application");
+            object shell = Activator.CreateInstance(tipo);
+            tipo.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, shell, null);
+            Marshal.ReleaseComObject(shell);
+        };
         El<Border>("BolaGrande").Child = bolaGrande;
         musica.ContextMenu = menu;
         barras = new[] { El<StackPanel>("BarrasMini"), El<StackPanel>("Barras") };
@@ -110,8 +123,15 @@ class Notch
             long t = TimeSpan.FromSeconds(progreso.Value).Ticks;
             Orden(s => s.TryChangePlaybackPositionAsync(t).Esperar());
         };
+        foreach (var b in volumenes.Concat(new[] { progreso, El<Slider>("Brillo") }))
+        {
+            var barrita = b;
+            barrita.PreviewMouseLeftButtonDown += (o, e) => { barrita.CaptureMouse(); Deslizar(barrita, e); e.Handled = true; };
+            barrita.PreviewMouseMove += (o, e) => { if (barrita.IsMouseCaptured) Deslizar(barrita, e); };
+            barrita.PreviewMouseLeftButtonUp += (o, e) => barrita.ReleaseMouseCapture();
+        }
         foreach (var v in volumenes)
-            v.ValueChanged += (o, e) => { if (!sincronizando) PonerVolumen(e.NewValue); };
+            v.ValueChanged += (o, e) => { if (!sincronizando) { PonerVolumen(e.NewValue); LeerVolumen(); } };
         foreach (var b in new[] { silencio, silencioSistema })
             b.Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }); LeerVolumen(); };
         foreach (var b in new[] { musica, sistema, paneles[Vista.Musica], paneles[Vista.Sonido] })
@@ -147,7 +167,36 @@ class Notch
         // No roba el foco al hacer clic ni sale en Alt+Tab
         Win32.SetWindowLong(ventana, -20, Win32.GetWindowLong(ventana, -20) | 0x08000000 | 0x80);
 
-        new Thread(() => { while (true) { barra = Barra.Leer(); Thread.Sleep(enchufado ? 1500 : 4000); } }) { IsBackground = true }.Start();
+        El<MenuItem>("Iconos").IsChecked = iconosPropios;
+        El<MenuItem>("Iconos").Click += (o, e) =>
+        {
+            iconosPropios = El<MenuItem>("Iconos").IsChecked;
+            Registry.SetValue(ClaveNotch, "Iconos", iconosPropios ? 1 : 0);
+        };
+
+        // Lee al momento cuando se abre o cierra algo, y cada pocos segundos por si acaso
+        espejo.Cambio += () => { Win32.Enganchar(ventana, ref barraVista); despierta.Set(); };
+        new Thread(() =>
+        {
+            int fallos = 0;
+            Action leer = () =>
+            {
+                var b = Barra.Leer();
+                // Un fallo suelto no significa nada: se quita lo nuestro si falla tres veces seguidas
+                fallos = b == null ? fallos + 1 : 0;
+                if (b != null || fallos > 2) barra = b;
+                win.Dispatcher.BeginInvoke(new Action(PintarIconos));
+            };
+            while (true)
+            {
+                leer();
+                if (!despierta.WaitOne(fallos > 0 ? 500 : 4000)) continue;
+                // Windows tarda un poco en mover los iconos: se lee al principio y otra vez cuando han parado
+                Thread.Sleep(80);
+                leer();
+                Thread.Sleep(350);
+            }
+        }) { IsBackground = true }.Start();
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
@@ -164,11 +213,13 @@ class Notch
         if (tic % (enchufado ? 30 : 100) == 0) LeerAvisos();
         tic++;
 
+        if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
+        Win32.Enganchar(ventana, ref barraVista);
         bool ver = barra != null && !Win32.PantallaCompleta();
         if (ver && !win.IsVisible) { Colocar(); win.Show(); }
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
+        espejo.Mostrar(ver && iconosPropios && !barra.SeOculta);
         if (!ver) return;
-        Win32.PonerEncima(ventana, barra);
         MoverBarras();
 
         var ahora = DateTime.Now;
@@ -182,6 +233,12 @@ class Notch
         else if (vistaForzada != Vista.Nada) { Poner(vistaForzada); vistaForzada = Vista.Nada; }
     }
 
+    void Reiniciar()
+    {
+        Process.Start(Assembly.GetExecutingAssembly().Location);
+        Environment.Exit(0);
+    }
+
     // Encaja cada trozo en su hueco de la barra de tareas
     void Colocar()
     {
@@ -193,7 +250,7 @@ class Notch
         double alto = (b.Abajo - b.Arriba) * f;
 
         sistema.Visibility = Visibility.Visible;
-        sistema.Height = alto;
+        sistema.Height = alto - 3 * f;
         sistema.Width = (b.Fin - b.Sistema) * f;
         if (sistema.Background == null) PintarFondo();
 
@@ -204,12 +261,20 @@ class Notch
         musica.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
     }
 
+    void PintarIconos()
+    {
+        var b = barra;
+        if (b == null || !iconosPropios) return;
+        espejo.Pintar(b, SystemParameters.PrimaryScreenHeight / Win32.GetSystemMetrics(1), conAvisos);
+    }
+
     // Copia el color de la barra a los dos lados, porque cambia con el fondo de pantalla
     void PintarFondo()
     {
         var b = barra;
         if (b == null) return;
-        Color izq = Win32.ColorEn(b.Sistema - 3, b.Arriba + 6), der = Win32.ColorEn(b.Fin + 2, b.Arriba + 6);
+        PintarIconos();
+        Color izq = Win32.ColorEn(b.Sistema + 1, b.Arriba + 2), der = Win32.ColorEn(b.Fin - 2, b.Arriba + 2);
         var antes = sistema.Background as LinearGradientBrush;
         if (antes != null && antes.GradientStops[0].Color == izq && antes.GradientStops[1].Color == der) return;
         sistema.Background = new LinearGradientBrush(izq, der, 0);
@@ -358,6 +423,13 @@ class Notch
         mandandoBrillo = false;
     }
 
+    // Se mueve pulsando en cualquier sitio, no solo en la bolita, que mide 10
+    static void Deslizar(Slider s, MouseEventArgs e)
+    {
+        double parte = (e.GetPosition(s).X - 5) / Math.Max(1, s.ActualWidth - 10);
+        s.Value = s.Minimum + (s.Maximum - s.Minimum) * Math.Max(0, Math.Min(1, parte));
+    }
+
     void Pausar(object o, RoutedEventArgs e)
     {
         PintarPausa(!sonando); // sin esperar a que conteste el reproductor
@@ -416,10 +488,17 @@ class Notch
             var oyente = UserNotificationListener.Current;
             if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { PintarAvisos(new string[0][]); return; }
             var todos = await oyente.GetNotificationsAsync(NotificationKinds.Toast).Esperar();
+            conAvisos = new HashSet<string>(todos.Select(IdAplicacion));
+            PintarIconos();
             PintarAvisos(todos.OrderByDescending(n => n.CreationTime).Select(Resumen).ToArray());
         }
         catch (Exception) { PintarAvisos(new string[0][]); } // sin servicio de notificaciones
         finally { leyendoAvisos = false; }
+    }
+
+    static string IdAplicacion(UserNotification n)
+    {
+        try { return "Appid: " + n.AppInfo.AppUserModelId; } catch (Exception) { return ""; }
     }
 
     static string[] Resumen(UserNotification n)
@@ -583,7 +662,7 @@ class Notch
             linea.Background = color;
             if (fin > 0)
             {
-                if (Mouse.LeftButton != MouseButtonState.Pressed || !progreso.IsMouseOver)
+                if (!progreso.IsMouseCaptured)
                 {
                     progreso.Maximum = fin;
                     progreso.Value = Posicion((t.Position - t.StartTime).TotalSeconds, t.LastUpdatedTime, DateTimeOffset.Now, sonando, info.PlaybackRate ?? 1, fin);
@@ -663,14 +742,13 @@ class Notch
 
     void LeerVolumen()
     {
-        if (Mouse.LeftButton == MouseButtonState.Pressed && volumenes.Any(x => x.IsMouseOver)) return;
         Audio.Usar(v =>
         {
             float n; bool m;
             v.GetMasterVolumeLevelScalar(out n); v.GetMute(out m);
             sincronizando = true;
-            foreach (var x in volumenes) { x.Value = Math.Round(n * 100); x.Opacity = m ? 0.4 : 1; }
-            sincronizando = false;
+            try { foreach (var x in volumenes) { if (!x.IsMouseCaptured) x.Value = Math.Round(n * 100); x.Opacity = m ? 0.4 : 1; } }
+            finally { sincronizando = false; }
             string icono = m ? "\uE74F" : n < 0.01 ? "\uE992" : n < 0.34 ? "\uE993" : n < 0.67 ? "\uE994" : "\uE995";
             silencio.Content = silencioSistema.Content = icono;
             El<TextBlock>("IconoVolumen").Text = icono;
@@ -685,6 +763,7 @@ class Notch
             && Posicion(10, a, a.AddSeconds(5), false, 1, 100) == 10
             && Posicion(98, a, a.AddSeconds(5), true, 1, 100) == 100
             && Posicion(10, new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero), a, true, 1, 100) == 10
+            && Iconos.Ventanas("Brave: 2 ventanas en ejecución anclado") == 2 && Iconos.Ventanas("WhatsApp anclado") == 0 && Iconos.Ventanas("Nota: 3 cosas: 1 ventana en ejecución") == 1
             && IdAudio(@"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{ab}#{cd}") == "{0.0.0.00000000}.{ab}" && Duracion(12000) == "3 h 20 min" && Duracion(300) == "5 min"
             && Tiempo(65) == "1:05" && Tiempo(3661) == "1:01:01"
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
@@ -695,10 +774,10 @@ class Notch
     static int Main(string[] args)
     {
         if (args.Contains("--prueba")) return Prueba();
-        bool primero;
-        using (new Mutex(true, "NotchMusica", out primero))
+        using (var turno = new Mutex(false, "NotchMusica"))
         {
-            if (!primero) return 0;
+            // Se espera un poco por si la anterior se está cerrando para reiniciarse
+            try { if (!turno.WaitOne(3000)) return 0; } catch (AbandonedMutexException) { }
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             // Un fallo suelto no debe dejar sin barra: se apunta y se sigue
             app.DispatcherUnhandledException += (o, e) =>
@@ -716,18 +795,32 @@ class Notch
 // Dónde está cada cosa en la barra de tareas, en píxeles
 class Barra
 {
+    public class Boton { public string Id, Nombre; public Rect Caja; }
+
     public int Arriba, Abajo, Iconos, Bandeja, Sistema, Fin;
+    public bool SeOculta;
+    public List<Boton> Botones;
 
     // Devuelve null si no reconoce la barra: entonces no se tapa nada y queda la de Windows
     public static Barra Leer()
     {
         try
         {
-            var raiz = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
-            var marco = raiz.Current.BoundingRectangle;
-            var todo = raiz.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>()
-                .Select(e => new { Clase = e.Current.ClassName, Caja = e.Current.BoundingRectangle }).Where(e => !e.Caja.IsEmpty).ToList();
-            var bandeja = todo.Where(e => e.Clase.StartsWith("SystemTray.")).OrderBy(e => e.Caja.Left).ToList();
+            // Con Inicio abierto la barra parece vacía, pero la ventana interior donde se dibuja se puede leer siempre
+            var ventana = Win32.FindWindow("Shell_TrayWnd", null);
+            var raiz = AutomationElement.FromHandle(Win32.Hija(ventana, "Windows.UI.Input.InputSite.WindowClass"));
+            var marco = AutomationElement.FromHandle(ventana).Current.BoundingRectangle;
+            // Se pide todo de una vez: preguntar elemento por elemento sale mucho más caro
+            var pedido = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
+            foreach (var p in new[] { AutomationElement.ClassNameProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.BoundingRectangleProperty }) pedido.Add(p);
+            AutomationElementCollection hallado;
+            using (pedido.Activate()) hallado = raiz.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition);
+            var todo = hallado.Cast<AutomationElement>().Where(e => !e.Cached.BoundingRectangle.IsEmpty)
+                .Select(e => new { Clase = e.Cached.ClassName, Boton = new Boton { Id = e.Cached.AutomationId, Nombre = e.Cached.Name, Caja = e.Cached.BoundingRectangle } })
+                .OrderBy(e => e.Boton.Caja.Left).ToList();
+
+            var bandeja = todo.Where(e => e.Clase.StartsWith("SystemTray.")).ToList();
+            var botones = todo.Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Select(e => e.Boton).ToList();
             // La red va justo a la izquierda del volumen, y el reloj es lo último
             int volumen = bandeja.FindIndex(e => e.Clase == "SystemTray.OmniButtonCenter");
             var reloj = bandeja.Last(e => e.Clase == "SystemTray.OmniButton");
@@ -736,10 +829,12 @@ class Barra
             return new Barra
             {
                 Arriba = (int)marco.Top, Abajo = (int)marco.Bottom,
-                Iconos = (int)todo.Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Max(e => e.Caja.Right),
-                Bandeja = (int)bandeja[0].Caja.Left,
-                Sistema = (int)bandeja[volumen - 1].Caja.Left,
-                Fin = (int)(escritorio != null ? escritorio.Caja.Left : reloj.Caja.Right)
+                Iconos = (int)botones.Max(e => e.Caja.Right),
+                Bandeja = (int)bandeja[0].Boton.Caja.Left,
+                Sistema = (int)bandeja[volumen - 1].Boton.Caja.Left,
+                Fin = (int)(escritorio ?? reloj).Boton.Caja.Right,
+                SeOculta = Win32.SeOcultaSola(),
+                Botones = botones
             };
         }
         catch (Exception) { return null; } // el Explorador se está reiniciando
@@ -882,25 +977,66 @@ static class Win32
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 
-    [StructLayout(LayoutKind.Sequential)] struct Punto { public int X, Y; }
-    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Punto p);
-    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int que);
+    [StructLayout(LayoutKind.Sequential)] public struct Punto { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct DatosBarra { public int Tamano; public IntPtr Ventana; public int Mensaje, Borde; public Rect Caja; public IntPtr Extra; }
+    [DllImport("shell32.dll")] static extern IntPtr SHAppBarMessage(int que, ref DatosBarra d);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out Punto p);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int tecla);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string clase, string titulo);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int cual);
+    [DllImport("user32.dll")] static extern bool GetWindowBand(IntPtr h, out int capa);
+    delegate bool PorVentana(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, PorVentana f, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int an, int al, int opciones);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern int GetPixel(IntPtr dc, int x, int y);
 
-    // Al pulsar la barra, Windows la pone delante: solo entonces hay que volver a subir
-    public static void PonerEncima(IntPtr h, Barra b)
+    // Con Inicio abierto, Windows sube la barra a una capa a la que no llega ninguna ventana normal.
+    // Si la barra es nuestra dueña, subimos y bajamos con ella y siempre quedamos delante
+    public static void Enganchar(IntPtr h, ref IntPtr vista)
     {
-        var clase = new StringBuilder(64);
-        GetClassName(GetAncestor(WindowFromPoint(new Punto { X = (b.Sistema + b.Fin) / 2, Y = (b.Arriba + b.Abajo) / 2 }), 2), clase, 64);
-        if (clase.ToString() == "Shell_TrayWnd") SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+        var barra = FindWindow("Shell_TrayWnd", null);
+        if (barra == IntPtr.Zero) return;
+        if (barra == vista)
+        {
+            // Al mostrar el escritorio la barra se adelanta igualmente. 3: la ventana que está justo encima
+            for (var w = GetWindow(h, 3); w != IntPtr.Zero; w = GetWindow(w, 3))
+                if (w == barra) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); return; }
+            return;
+        }
+        int capa;
+        if (GetWindowBand(barra, out capa) && capa != 1) return; // solo sirve si se engancha con la barra en su capa normal
+        vista = barra;
+        SetWindowLongPtr(h, -8, barra);
+        SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+    }
+
+    public static IntPtr Hija(IntPtr madre, string clase)
+    {
+        var hallada = IntPtr.Zero;
+        EnumChildWindows(madre, (h, l) =>
+        {
+            var s = new StringBuilder(64);
+            GetClassName(h, s, 64);
+            if (s.ToString() != clase) return true;
+            hallada = h;
+            return false;
+        }, IntPtr.Zero);
+        return hallada;
+    }
+
+    public static bool SeOcultaSola()
+    {
+        var d = new DatosBarra { Tamano = Marshal.SizeOf(typeof(DatosBarra)) };
+        return (SHAppBarMessage(4, ref d).ToInt64() & 1) != 0;
     }
 
     public static Color ColorEn(int x, int y)
@@ -951,15 +1087,22 @@ static class Audio
 
     static void Abrir<T>(Action<T> accion)
     {
+        object lista = null, v = null;
+        IMMDevice d = null;
         try
         {
-            IMMDevice d; object v;
             var id = typeof(T).GUID;
-            ((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(0, 1, out d);
+            lista = new MMDeviceEnumerator();
+            ((IMMDeviceEnumerator)lista).GetDefaultAudioEndpoint(0, 1, out d);
             d.Activate(ref id, 23, IntPtr.Zero, out v);
             accion((T)v);
         }
         catch (COMException) { } // no hay ninguna salida de audio conectada
+        finally
+        {
+            // Esto se llama diez veces por segundo: no se espera a que los recoja .NET
+            foreach (var o in new[] { v, d, lista }) if (o != null) Marshal.ReleaseComObject(o);
+        }
     }
 }
 

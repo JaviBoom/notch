@@ -1,0 +1,371 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+// Pinta nuestros iconos justo encima de los de Windows y deja pasar los clics.
+// Abrir, anclar, arrastrar, las miniaturas y los menús los sigue llevando la barra de verdad, que está debajo.
+class Iconos
+{
+    class Celda
+    {
+        public string Id;
+        public Rect Caja; // en píxeles
+        public Border Marca;
+        public bool Encima;
+    }
+
+    readonly Window win;
+    readonly IntPtr ventana;
+    readonly Canvas lienzo = new Canvas();
+    readonly DispatcherTimer reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+    readonly Dictionary<string, ImageSource> iconos = new Dictionary<string, ImageSource>();
+    readonly HashSet<string> atencion = new HashSet<string>();
+    readonly List<Celda> celdas = new List<Celda>();
+    readonly int mensajeShell;
+    string pintado = "", activa = "";
+    bool mostrar, arrastrando;
+    Win32.Punto pulsadoEn;
+    bool pulsado;
+    IntPtr barraVista;
+    Barra ultimaBarra;
+    double ultimaF;
+    HashSet<string> ultimosAvisos;
+
+    // Se ha abierto, cerrado o activado una ventana: hay que volver a leer la barra
+    public event Action Cambio = delegate { };
+
+    public Iconos()
+    {
+        win = new Window
+        {
+            Title = "Notch iconos", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = null,
+            Topmost = true, ShowInTaskbar = false, ShowActivated = false, Content = lienzo, SnapsToDevicePixels = true, UseLayoutRounding = true
+        };
+        ventana = new WindowInteropHelper(win).EnsureHandle();
+        // 0x20: los clics la atraviesan
+        Win32.SetWindowLong(ventana, -20, Win32.GetWindowLong(ventana, -20) | 0x08000000 | 0x80 | 0x20);
+
+        mensajeShell = RegisterWindowMessage("SHELLHOOK");
+        HwndSource.FromHwnd(ventana).AddHook(Mensaje);
+        RegisterShellHookWindow(ventana);
+        activa = Aplicacion.DeVentana(Win32.GetForegroundWindow());
+        reloj.Tick += (o, e) => MirarRaton();
+        reloj.Start();
+    }
+
+    IntPtr Mensaje(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool hecho)
+    {
+        if (msg != mensajeShell) return IntPtr.Zero;
+        int que = w.ToInt32();
+        if (que == 4 || que == 0x8004) // ventana activada
+        {
+            Win32.Enganchar(ventana, ref barraVista);
+            activa = Aplicacion.DeVentana(l);
+            atencion.Remove(activa);
+            if (ultimaBarra != null) Pintar(ultimaBarra, ultimaF, ultimosAvisos); // marcar la activa sin esperar a leer la barra
+            Cambio();
+        }
+        else if (que == 0x8006) // pide atención
+        {
+            string id = Aplicacion.DeVentana(l);
+            if (id != "" && id != activa && atencion.Add(id)) Cambio();
+        }
+        else if (que == 1 || que == 2) Cambio(); // creada o cerrada
+        return IntPtr.Zero;
+    }
+
+    public void Mostrar(bool si)
+    {
+        mostrar = si && celdas.Count > 0;
+        bool ver = mostrar && !arrastrando;
+        if (ver && !win.IsVisible) win.Show();
+        else if (!ver && win.IsVisible) win.Hide();
+        Win32.Enganchar(ventana, ref barraVista);
+    }
+
+    // f pasa de píxeles a unidades de WPF
+    public void Pintar(Barra b, double f, HashSet<string> conAvisos)
+    {
+        if (arrastrando) return;
+        ultimaBarra = b; ultimaF = f; ultimosAvisos = conAvisos;
+        // Por arriba se dejan ver 3 píxeles de la barra de verdad, y de ahí se copia el color de cada trozo
+        var colores = b.Botones.Select(x => Win32.ColorEn((int)x.Caja.Left + 1, b.Arriba + 2)).ToList();
+        colores.Add(Win32.ColorEn(b.Iconos - 1, b.Arriba + 2));
+        string clave = f + "|" + string.Join("", colores) + "|" + activa + "|" + b.Arriba + "|" + string.Join("|", b.Botones.Select(x => x.Id + x.Nombre + x.Caja + (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))));
+        if (clave == pintado) return;
+        pintado = clave;
+
+        win.Left = 0;
+        win.Top = b.Arriba * f;
+        win.Width = Math.Max(1, b.Iconos * f);
+        win.Height = (b.Abajo - b.Arriba) * f;
+        lienzo.Children.Clear();
+        celdas.Clear();
+        Win32.Punto raton;
+        bool hayRaton = Win32.GetCursorPos(out raton);
+        double antes = 0;
+        for (int i = 0; i < b.Botones.Count; i++)
+        {
+            var x = b.Botones[i];
+            var relleno = new LinearGradientBrush(colores[i], colores[i + 1], 0);
+            double izq = x.Caja.Left * f, ancho = x.Caja.Width * f;
+            var dibujo = Dibujo(x.Id, x.Nombre, f);
+            if (dibujo == null) { antes = izq + ancho; continue; } // sin icono: se deja ver el de Windows
+
+            // Cada celda tapa también el hueco que la separa de la anterior
+            var tapa = new Border { Background = relleno, Width = izq + ancho - antes, Height = win.Height - 3 * f };
+            Canvas.SetTop(tapa, 3 * f);
+            Canvas.SetLeft(tapa, antes);
+            lienzo.Children.Add(tapa);
+            antes = izq + ancho;
+
+            bool esActiva = x.Id == activa && activa != "";
+            bool encima = hayRaton && x.Caja.Contains(new Point(raton.X, raton.Y));
+            var marca = new Border { CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(Velo(esActiva, encima)), Margin = new Thickness(2, 4, 2, 4) };
+            var celda = new Grid { Width = ancho, Height = win.Height };
+            celda.Children.Add(marca);
+            dibujo.HorizontalAlignment = HorizontalAlignment.Center;
+            dibujo.VerticalAlignment = VerticalAlignment.Center;
+            celda.Children.Add(dibujo);
+            celda.Children.Add(Puntos(Ventanas(x.Nombre), esActiva));
+            if (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))
+                celda.Children.Add(new Ellipse
+                {
+                    Width = 9, Height = 9, Fill = new SolidColorBrush(Bola.Rojo), Stroke = new SolidColorBrush(colores[i]), StrokeThickness = 1.5,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(23, 0, 0, 21)
+                });
+            Canvas.SetLeft(celda, izq);
+            lienzo.Children.Add(celda);
+            celdas.Add(new Celda { Id = x.Id, Caja = x.Caja, Marca = marca, Encima = encima });
+        }
+        MirarRaton();
+    }
+
+    static Color Velo(bool activa, bool encima)
+    {
+        return Color.FromArgb((byte)((activa ? 0x1C : 0) + (encima ? 0x20 : 0)), 255, 255, 255);
+    }
+
+    static StackPanel Puntos(int ventanas, bool activa)
+    {
+        var fila = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) };
+        for (int i = 0; i < Math.Min(3, ventanas); i++)
+            fila.Children.Add(new Ellipse { Width = 4, Height = 4, Margin = new Thickness(1.5, 0, 1.5, 0), Fill = Brushes.White, Opacity = activa ? 1 : 0.55 });
+        return fila;
+    }
+
+    FrameworkElement Dibujo(string id, string nombre, double f)
+    {
+        if (id == "StartButton")
+        {
+            var logo = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Width = 20, Height = 20 };
+            for (int k = 0; k < 4; k++) logo.Children.Add(new Rectangle { Fill = Brushes.White, RadiusX = 2, RadiusY = 2, Margin = new Thickness(1) });
+            return logo;
+        }
+        if (id == "SearchButton") return Trazo("M8.5,2.5 A6,6 0 1 1 8.49,2.5 Z M13,13 L17.8,17.8");
+        if (id == "TaskViewButton") return Trazo("M4.5,6.5 H11 A2,2 0 0 1 13,8.5 V15 A2,2 0 0 1 11,17 H4.5 A2,2 0 0 1 2.5,15 V8.5 A2,2 0 0 1 4.5,6.5 Z M7,2.8 H14.7 A2,2 0 0 1 16.7,4.8 V12.5");
+        if (!id.StartsWith("Appid: ")) return null;
+
+        ImageSource img;
+        if (!iconos.TryGetValue(id, out img)) iconos[id] = img = Aplicacion.Icono(id.Substring(7), nombre, (int)Math.Round(26 / f));
+        if (img == null) return null;
+        // A su tamaño exacto en píxeles, para que salga nítido
+        return new Image { Source = img, Width = img.Width * f, Height = img.Height * f };
+    }
+
+    // Dibujos propios sobre una cuadrícula de 20, con el mismo peso que el logo de Inicio
+    static Path Trazo(string datos)
+    {
+        return new Path
+        {
+            Data = Geometry.Parse(datos), Width = 20, Height = 20, Stroke = Brushes.White, StrokeThickness = 2.2,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
+        };
+    }
+
+    // "Brave: 2 ventanas en ejecución anclado" -> 2
+    public static int Ventanas(string nombre)
+    {
+        var m = Regex.Match(nombre, @": (\d{1,3}) ", RegexOptions.RightToLeft);
+        return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+    }
+
+    void MirarRaton()
+    {
+        if (!mostrar) return;
+        Win32.Punto p;
+        if (!Win32.GetCursorPos(out p)) return;
+        var punto = new Point(p.X, p.Y);
+        bool dentro = celdas.Any(c => c.Caja.Contains(punto));
+
+        // Mientras se arrastra un icono se aparta el nuestro, para ver cómo se mueve el de verdad
+        bool abajo = (Win32.GetAsyncKeyState(1) & 0x8000) != 0;
+        if (abajo && !pulsado && dentro) pulsadoEn = p;
+        else if (abajo && !pulsado) pulsadoEn = new Win32.Punto { X = -9999 };
+        pulsado = abajo;
+        if (abajo && !arrastrando && pulsadoEn.X != -9999 && Math.Abs(p.X - pulsadoEn.X) + Math.Abs(p.Y - pulsadoEn.Y) > 10) { arrastrando = true; win.Hide(); }
+        else if (!abajo && arrastrando)
+        {
+            arrastrando = false;
+            pintado = "";
+            Cambio();
+        }
+
+        foreach (var c in celdas)
+        {
+            bool encima = c.Caja.Contains(punto);
+            if (encima == c.Encima) continue;
+            c.Encima = encima;
+            ((SolidColorBrush)c.Marca.Background).BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Velo(c.Id == activa && activa != "", encima), TimeSpan.FromMilliseconds(120)));
+        }
+        // Solo se mira deprisa cuando el ratón anda por la barra
+        var ritmo = TimeSpan.FromMilliseconds(dentro || arrastrando ? 35 : 150);
+        if (reloj.Interval != ritmo) reloj.Interval = ritmo;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string s);
+    [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h);
+}
+
+// Qué aplicación es una ventana y qué icono tiene una aplicación
+static class Aplicacion
+{
+    // Con el mismo formato que usa la barra: "Appid: ...". Vacío si no se sabe
+    public static string DeVentana(IntPtr h)
+    {
+        string id = DePropiedades(h);
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        if (id == "")
+        {
+            var proceso = OpenProcess(0x1000, false, pid);
+            if (proceso != IntPtr.Zero)
+            {
+                int n = 260;
+                var s = new StringBuilder(n);
+                if (GetApplicationUserModelId(proceso, ref n, s) == 0) id = s.ToString();
+                CloseHandle(proceso);
+            }
+        }
+        if (id == "")
+        {
+            var clase = new StringBuilder(64);
+            Win32.GetClassName(h, clase, 64);
+            if (clase.ToString() == "CabinetWClass") id = "Microsoft.Windows.Explorer";
+        }
+        return id == "" ? "" : "Appid: " + id;
+    }
+
+    static string DePropiedades(IntPtr h)
+    {
+        IPropertyStore almacen = null;
+        var valor = new Variante();
+        try
+        {
+            var iid = typeof(IPropertyStore).GUID;
+            if (SHGetPropertyStoreForWindow(h, ref iid, out almacen) != 0) return "";
+            var clave = new Clave { Grupo = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Numero = 5 };
+            if (almacen.GetValue(ref clave, out valor) != 0 || valor.Tipo != 31) return "";
+            return Marshal.PtrToStringUni(valor.Dato) ?? "";
+        }
+        finally
+        {
+            PropVariantClear(ref valor);
+            if (almacen != null) Marshal.ReleaseComObject(almacen);
+        }
+    }
+
+    public static ImageSource Icono(string id, string nombre, int lado)
+    {
+        return Leer(@"shell:AppsFolder\" + id, lado) ?? (id.Contains(@":\") ? Leer(id, lado) : null) ?? DeAccesoDirecto(nombre, lado);
+    }
+
+    // Los accesos directos anclados a mano tienen un identificador inventado por Windows: se buscan por el nombre
+    static ImageSource DeAccesoDirecto(string nombre, int lado)
+    {
+        var carpeta = Environment.ExpandEnvironmentVariables(@"%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+        if (!System.IO.Directory.Exists(carpeta)) return null;
+        var acceso = System.IO.Directory.GetFiles(carpeta, "*.lnk")
+            .Where(a => nombre.StartsWith(System.IO.Path.GetFileNameWithoutExtension(a), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(a => a.Length).FirstOrDefault();
+        return acceso == null ? null : Leer(acceso, lado);
+    }
+
+    static ImageSource Leer(string ruta, int lado)
+    {
+        IShellItemImageFactory fabrica = null;
+        IntPtr mapa = IntPtr.Zero, dc = IntPtr.Zero;
+        try
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            if (SHCreateItemFromParsingName(ruta, IntPtr.Zero, ref iid, out fabrica) != 0) return null;
+            if (fabrica.GetImage(new Medida { X = lado, Y = lado }, 4, out mapa) != 0) return null; // 4: el icono, no una miniatura
+            Mapa m;
+            if (GetObject(mapa, Marshal.SizeOf(typeof(Mapa)), out m) == 0 || m.Bits != 32) return null;
+
+            var cabecera = new Cabecera { Tamano = 40, Ancho = m.Ancho, Alto = -m.Alto, Planos = 1, Bits = 32 };
+            var px = new byte[m.Ancho * m.Alto * 4];
+            dc = CreateCompatibleDC(IntPtr.Zero);
+            if (GetDIBits(dc, mapa, 0, (uint)m.Alto, px, ref cabecera, 0) == 0) return null;
+            // Los iconos antiguos vienen sin transparencia: todo a cero
+            // y algunos traen el color sin multiplicar por la transparencia, que dejaría los bordes dentados
+            bool conAlfa = false, suelto = false;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                conAlfa |= px[i + 3] != 0;
+                suelto |= Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) > px[i + 3];
+            }
+            var img = BitmapSource.Create(m.Ancho, m.Alto, 96, 96, !conAlfa ? PixelFormats.Bgr32 : suelto ? PixelFormats.Bgra32 : PixelFormats.Pbgra32, null, px, m.Ancho * 4);
+            img.Freeze();
+            return img;
+        }
+        finally
+        {
+            if (dc != IntPtr.Zero) DeleteDC(dc);
+            if (mapa != IntPtr.Zero) DeleteObject(mapa);
+            if (fabrica != null) Marshal.ReleaseComObject(fabrica);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct Medida { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct Mapa { public int Tipo, Ancho, Alto, Paso; public ushort Planos, Bits; public IntPtr Datos; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Cabecera { public uint Tamano; public int Ancho, Alto; public ushort Planos, Bits; public uint Compresion, Peso; public int Px, Py; public uint Usados, Importantes, Relleno; }
+    [StructLayout(LayoutKind.Sequential)] struct Clave { public Guid Grupo; public uint Numero; }
+    [StructLayout(LayoutKind.Sequential)] struct Variante { public ushort Tipo, A, B, C; public IntPtr Dato, Dato2; }
+
+    [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory { [PreserveSig] int GetImage(Medida m, int opciones, out IntPtr mapa); }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint n);
+        [PreserveSig] int GetAt(uint i, out Clave c);
+        [PreserveSig] int GetValue(ref Clave c, out Variante v);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string ruta, IntPtr ctx, ref Guid iid, out IShellItemImageFactory f);
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore s);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref Variante v);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int acceso, bool hereda, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr proceso, ref int n, StringBuilder s);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetObject(IntPtr h, int n, out Mapa m);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+    [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr mapa, uint desde, uint lineas, byte[] px, ref Cabecera c, uint uso);
+}
