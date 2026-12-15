@@ -14,7 +14,9 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 
 - `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en el clic derecho de la parte derecha.
 - Estilo de los iconos, decidido por Javier: limpio, sin placas ni sombras, y que funcione por encima de todo.
-- Con Inicio abierto, Windows sube la barra a una capa (banda 6) a la que no llega ninguna ventana normal, y se queda ahí un rato. Por eso `Win32.Enganchar` hace a la barra dueña de nuestras ventanas. Solo vale si se engancha con la barra en la banda 1. Al mostrar el escritorio hay que volver a subir igualmente.
+- Con Inicio abierto, Windows sube la barra a una capa (banda 6) a la que no llega ninguna ventana normal, y se queda ahí un rato. Por eso `Win32.Enganchar` hace a la barra dueña de nuestras ventanas. Solo vale si se engancha con la barra en la banda 1; si al arrancar está atascada arriba, `BajarBarra` abre y cierra Inicio.
+- En la banda 6 Windows miente: `GetWindow` no da ni el orden ni la dueña. Ahí se sube siempre, sin preguntar. Con multitarea y el escritorio la barra se adelanta aunque estemos enganchados, y por eso se vigila cada 10 ms durante medio segundo tras cada cambio de ventana.
+- El hilo de la interfaz no se puede parar: cualquier espera se ve como un parpadeo de la barra de Windows. `GetPixel` sobre la pantalla tarda un fotograma por consulta; para eso está `Colores`.
 - En esa capa la barra parece vacía para UI Automation: se lee su ventana interior (`InputSite`).
 - Si el Explorador se reinicia, se lleva nuestras ventanas y el programa se vuelve a abrir solo (sin probar).
 - No se ven las barras de progreso de descargas ni el número de mensajes que algunos programas ponen en su icono. Hay un punto rojo si tienen notificaciones o piden atención.

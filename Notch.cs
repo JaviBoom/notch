@@ -68,7 +68,7 @@ class Notch
     DateTime abiertoHasta, encimaDesde, ultimaVezSonando = DateTime.Now, ultimaSesion;
     SolidColorBrush color = Brushes.White; // sale de la carátula
     volatile Barra barra; // lo rellena otro hilo
-    IntPtr barraVista;
+    Win32.PorEvento alCambiarVentana; // guardado aquí para que .NET no lo recoja mientras Windows lo usa
     readonly AutoResetEvent despierta = new AutoResetEvent(false);
     readonly Iconos espejo = new Iconos();
     HashSet<string> conAvisos = new HashSet<string>();
@@ -175,7 +175,7 @@ class Notch
         };
 
         // Lee al momento cuando se abre o cierra algo, y cada pocos segundos por si acaso
-        espejo.Cambio += () => { Win32.Enganchar(ventana, ref barraVista); despierta.Set(); };
+        espejo.Cambio += () => { Win32.Enganchar(ventana); despierta.Set(); };
         new Thread(() =>
         {
             int fallos = 0;
@@ -197,6 +197,18 @@ class Notch
                 Thread.Sleep(350);
             }
         }) { IsBackground = true }.Start();
+        // Al cambiar de ventana es cuando la barra de Windows se adelanta: medio segundo vigilando muy seguido
+        int quedan = 0;
+        var vigia = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(10) };
+        Action subir = () => { Win32.Enganchar(ventana); espejo.Subir(); };
+        vigia.Tick += (o, e) => { subir(); if (--quedan <= 0) vigia.Stop(); };
+        alCambiarVentana = (a, b, c, d, e, f, g) => { subir(); quedan = 50; vigia.Start(); };
+        Win32.SetWinEventHook(3, 3, IntPtr.Zero, alCambiarVentana, 0, 0, 0); // otra ventana delante
+        Win32.SetWinEventHook(0x16, 0x17, IntPtr.Zero, alCambiarVentana, 0, 0, 0); // minimizar y restaurar, como al ir al escritorio y volver
+        El<Border>("Escritorio").MouseLeftButtonDown += (o, e) => { quedan = 80; vigia.Start(); };
+
+        Win32.BajarBarra();
+
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
@@ -214,7 +226,7 @@ class Notch
         tic++;
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
-        Win32.Enganchar(ventana, ref barraVista);
+        Win32.Enganchar(ventana);
         bool ver = barra != null && !Win32.PantallaCompleta();
         if (ver && !win.IsVisible) { Colocar(); win.Show(); }
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
@@ -274,7 +286,8 @@ class Notch
         var b = barra;
         if (b == null) return;
         PintarIconos();
-        Color izq = Win32.ColorEn(b.Sistema + 1, b.Arriba + 2), der = Win32.ColorEn(b.Fin - 2, b.Arriba + 2);
+        var lados = Win32.Colores(b.Arriba + 2, new[] { b.Sistema + 1, b.Fin - 2 });
+        Color izq = lados[0], der = lados[1];
         var antes = sistema.Background as LinearGradientBrush;
         if (antes != null && antes.GradientStops[0].Color == izq && antes.GradientStops[1].Color == der) return;
         sistema.Background = new LinearGradientBrush(izq, der, 0);
@@ -991,7 +1004,16 @@ static class Win32
     [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int cual);
+    [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);
+    [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr h);
+    [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleBitmap(IntPtr h, int an, int al);
+    [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr h, IntPtr o);
+    [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr a, int x, int y, int an, int al, IntPtr de, int x2, int y2, int modo);
+    [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr h);
+    [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetWindowBand(IntPtr h, out int capa);
+    public delegate void PorEvento(IntPtr a, int b, IntPtr c, int d, int e, int f, int g);
+    [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(int desde, int hasta, IntPtr m, PorEvento f, int pid, int hilo, int opciones);
     delegate bool PorVentana(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, PorVentana f, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int an, int al, int opciones);
@@ -1001,22 +1023,41 @@ static class Win32
 
     // Con Inicio abierto, Windows sube la barra a una capa a la que no llega ninguna ventana normal.
     // Si la barra es nuestra dueña, subimos y bajamos con ella y siempre quedamos delante
-    public static void Enganchar(IntPtr h, ref IntPtr vista)
+    // A veces la barra se queda atascada en la capa alta y ahí no hay forma de engancharse: abrir y cerrar Inicio la baja
+    public static async void BajarBarra()
+    {
+        int capa;
+        if (!GetWindowBand(FindWindow("Shell_TrayWnd", null), out capa) || capa == 1) return;
+        Tecla(0x5B);
+        await Task.Delay(500);
+        var s = new StringBuilder(64);
+        GetClassName(GetForegroundWindow(), s, 64);
+        if (s.ToString() == "Windows.UI.Core.CoreWindow") Tecla(0x1B); // solo si lo que hay delante es Inicio
+    }
+
+    static void Tecla(byte k) { keybd_event(k, 0, 0, IntPtr.Zero); keybd_event(k, 0, 2, IntPtr.Zero); }
+
+    public static void Enganchar(IntPtr h)
     {
         var barra = FindWindow("Shell_TrayWnd", null);
         if (barra == IntPtr.Zero) return;
-        if (barra == vista)
+        const int quieta = 0x13; // sin mover, sin cambiar de tamaño y sin quitar el foco
+        int capa;
+        if (GetWindowBand(barra, out capa) && capa != 1)
         {
-            // Al mostrar el escritorio la barra se adelanta igualmente. 3: la ventana que está justo encima
-            for (var w = GetWindow(h, 3); w != IntPtr.Zero; w = GetWindow(w, 3))
-                if (w == barra) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); return; }
+            // En la capa alta Windows no deja ver ni el orden ni la dueña: se sube siempre. Y engancharse ahí no sirve
+            SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, quieta);
             return;
         }
-        int capa;
-        if (GetWindowBand(barra, out capa) && capa != 1) return; // solo sirve si se engancha con la barra en su capa normal
-        vista = barra;
-        SetWindowLongPtr(h, -8, barra);
-        SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+        if (GetWindow(h, 4) != barra) // 4: la dueña
+        {
+            SetWindowLongPtr(h, -8, barra);
+            SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, quieta);
+            return;
+        }
+        // Al mostrar el escritorio la barra se adelanta igualmente. 3: la ventana que está justo encima
+        for (var w = GetWindow(h, 3); w != IntPtr.Zero; w = GetWindow(w, 3))
+            if (w == barra) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, quieta); return; }
     }
 
     public static IntPtr Hija(IntPtr madre, string clase)
@@ -1039,12 +1080,19 @@ static class Win32
         return (SHAppBarMessage(4, ref d).ToInt64() & 1) != 0;
     }
 
-    public static Color ColorEn(int x, int y)
+    // De una sola copia: preguntar a la pantalla píxel a píxel espera un fotograma por cada uno
+    public static List<Color> Colores(int y, IEnumerable<int> xs)
     {
-        var dc = GetDC(IntPtr.Zero);
-        int c = GetPixel(dc, x, y);
-        ReleaseDC(IntPtr.Zero, dc);
-        return c == -1 ? Color.FromRgb(0x20, 0x28, 0x30) : Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16));
+        int ancho = GetSystemMetrics(0);
+        IntPtr pantalla = GetDC(IntPtr.Zero), copia = CreateCompatibleDC(pantalla), mapa = CreateCompatibleBitmap(pantalla, ancho, 1);
+        IntPtr previo = SelectObject(copia, mapa);
+        BitBlt(copia, 0, 0, ancho, 1, pantalla, 0, y, 0xCC0020);
+        var lista = xs.Select(x => GetPixel(copia, x, 0)).Select(c => Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16))).ToList();
+        SelectObject(copia, previo);
+        DeleteObject(mapa);
+        DeleteDC(copia);
+        ReleaseDC(IntPtr.Zero, pantalla);
+        return lista;
     }
 
     // ponytail: solo mira la pantalla principal, que es donde está la barra con el reloj

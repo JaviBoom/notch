@@ -37,7 +37,6 @@ class Iconos
     bool mostrar, arrastrando;
     Win32.Punto pulsadoEn;
     bool pulsado;
-    IntPtr barraVista;
     Barra ultimaBarra;
     double ultimaF;
     HashSet<string> ultimosAvisos;
@@ -70,7 +69,7 @@ class Iconos
         int que = w.ToInt32();
         if (que == 4 || que == 0x8004) // ventana activada
         {
-            Win32.Enganchar(ventana, ref barraVista);
+            Win32.Enganchar(ventana);
             activa = Aplicacion.DeVentana(l);
             atencion.Remove(activa);
             if (ultimaBarra != null) Pintar(ultimaBarra, ultimaF, ultimosAvisos); // marcar la activa sin esperar a leer la barra
@@ -91,8 +90,10 @@ class Iconos
         bool ver = mostrar && !arrastrando;
         if (ver && !win.IsVisible) win.Show();
         else if (!ver && win.IsVisible) win.Hide();
-        Win32.Enganchar(ventana, ref barraVista);
+        Win32.Enganchar(ventana);
     }
+
+    public void Subir() { if (win.IsVisible) Win32.Enganchar(ventana); }
 
     // f pasa de píxeles a unidades de WPF
     public void Pintar(Barra b, double f, HashSet<string> conAvisos)
@@ -100,8 +101,7 @@ class Iconos
         if (arrastrando) return;
         ultimaBarra = b; ultimaF = f; ultimosAvisos = conAvisos;
         // Por arriba se dejan ver 3 píxeles de la barra de verdad, y de ahí se copia el color de cada trozo
-        var colores = b.Botones.Select(x => Win32.ColorEn((int)x.Caja.Left + 1, b.Arriba + 2)).ToList();
-        colores.Add(Win32.ColorEn(b.Iconos - 1, b.Arriba + 2));
+        var colores = Win32.Colores(b.Arriba + 2, b.Botones.Select(x => (int)x.Caja.Left + 1).Concat(new[] { b.Iconos - 1 }));
         string clave = f + "|" + string.Join("", colores) + "|" + activa + "|" + b.Arriba + "|" + string.Join("|", b.Botones.Select(x => x.Id + x.Nombre + x.Caja + (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))));
         if (clave == pintado) return;
         pintado = clave;
