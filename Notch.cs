@@ -44,6 +44,9 @@ class Notch
     readonly DockPanel filaProgreso;
     readonly ContextMenu menu;
     readonly Pila pila = new Pila();
+    readonly StackPanel[] barras;
+    readonly Random azar = new Random();
+    double pico = 0.1;
 
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
@@ -71,6 +74,10 @@ class Notch
         filaProgreso = El<DockPanel>("FilaProgreso"); menu = El<ContextMenu>("Menu");
         El<Border>("PilaMini").Child = pila;
         musica.ContextMenu = menu;
+        barras = new[] { El<StackPanel>("BarrasMini"), El<StackPanel>("Barras") };
+        foreach (var grupo in barras)
+            for (int i = 0; i < 5; i++)
+                grupo.Children.Add(new Border { Width = 2.5, Height = 3, CornerRadius = new CornerRadius(1.25), Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center });
 
         anterior.Click += (o, e) => Orden(s => s.TrySkipPreviousAsync().Esperar());
         siguiente.Click += (o, e) => Orden(s => s.TrySkipNextAsync().Esperar());
@@ -147,6 +154,7 @@ class Notch
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
         if (!ver) return;
         Win32.PonerEncima(ventana, barra);
+        MoverBarras();
 
         var ahora = DateTime.Now;
         Vista quiere = musica.IsMouseOver ? Vista.Musica : sistema.IsMouseOver ? Vista.Sistema : Vista.Nada;
@@ -201,6 +209,28 @@ class Notch
         var curva = si ? (EasingFunctionBase)new BackEase { Amplitude = 0.4 } : new QuinticEase();
         sube.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(si ? 0 : 30, TimeSpan.FromMilliseconds(si ? 320 : 160)) { EasingFunction = curva });
         panel.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(si ? 1 : 0, TimeSpan.FromMilliseconds(si ? 160 : 120)));
+    }
+
+    // Siguen el volumen de lo que suena. El reparto entre barras es al azar, con las del centro más altas
+    void MoverBarras()
+    {
+        double nivel = sonando && musica.IsVisible ? Audio.Nivel() : 0;
+        pico = Math.Max(0.05, Math.Max(nivel, pico * 0.99)); // para que también se muevan con la música baja
+        double[] forma = { 0.55, 0.85, 1, 0.8, 0.5 };
+        for (int g = 0; g < barras.Length; g++)
+        {
+            if (g == 1 && vista != Vista.Musica) continue;
+            for (int i = 0; i < forma.Length; i++)
+            {
+                var b = (Border)barras[g].Children[i];
+                double alto = 3 + Math.Round(15 * Math.Pow(nivel / pico, 1.5) * forma[i] * (0.45 + 0.55 * azar.NextDouble()));
+                if (b.Background != color) b.Background = color;
+                if (alto == 3 && b.Height == 3) continue;
+                var a = new DoubleAnimation(alto, TimeSpan.FromMilliseconds(130));
+                Timeline.SetDesiredFrameRate(a, 30);
+                b.BeginAnimation(FrameworkElement.HeightProperty, a);
+            }
+        }
     }
 
     void PanelWindows(char tecla)
@@ -655,15 +685,25 @@ static class Win32
 static class Audio
 {
     // Se pide el dispositivo cada vez para seguir al que esté activo (cascos, altavoces)
-    public static void Usar(Action<IAudioEndpointVolume> accion)
+    public static void Usar(Action<IAudioEndpointVolume> accion) { Abrir(accion); }
+
+    // Lo fuerte que suena ahora mismo, de 0 a 1
+    public static double Nivel()
+    {
+        float n = 0;
+        Abrir<IAudioMeterInformation>(m => m.GetPeakValue(out n));
+        return n;
+    }
+
+    static void Abrir<T>(Action<T> accion)
     {
         try
         {
             IMMDevice d; object v;
-            var id = typeof(IAudioEndpointVolume).GUID;
+            var id = typeof(T).GUID;
             ((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(0, 1, out d);
             d.Activate(ref id, 23, IntPtr.Zero, out v);
-            accion((IAudioEndpointVolume)v);
+            accion((T)v);
         }
         catch (COMException) { } // no hay ninguna salida de audio conectada
     }
@@ -682,6 +722,12 @@ interface IMMDeviceEnumerator
 interface IMMDevice
 {
     void Activate(ref Guid id, int contexto, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object v);
+}
+
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioMeterInformation
+{
+    void GetPeakValue(out float n);
 }
 
 [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
