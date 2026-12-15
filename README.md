@@ -1,6 +1,6 @@
 # Notch
 
-Una pastilla negra arriba de la pantalla, en Windows 11, que enseña la música que está sonando. Al pasar el ratón se abre con la carátula, los controles, el progreso y el volumen.
+Una raya fina arriba de la pantalla, en Windows 11, que marca por dónde va la canción. Al cambiar de tema asoma el título y al pasar el ratón se abre con la carátula, los controles, el progreso y el volumen.
 
 Funciona con cualquier reproductor que avise a Windows de lo que suena (Spotify, YouTube en el navegador...).
 

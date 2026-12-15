@@ -20,14 +20,18 @@ using Windows.Media.Control;
 using Estado = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
+// En reposo es una raya para no tapar nada; la pastilla asoma al cambiar de canción
+enum Vista { Raya, Pastilla, Abierto }
+
 class Notch
 {
+    const double AnchoRaya = 120;
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
     const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
     static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5);
 
     readonly Window win;
-    readonly Border pastilla, caratula, caratulaMini;
+    readonly Border pastilla, caratula, caratulaMini, linea;
     readonly Grid mini, grande;
     readonly TextBlock titulo, tituloMini, artista, llevas, total, sinCaratula;
     readonly Button anterior, pausa, siguiente, silencio;
@@ -39,8 +43,9 @@ class Notch
     Sesion sesion;
     string cancion = "";
     int intentosCaratula, tic;
-    bool abierto, leyendo, sincronizando, hayMusica;
-    DateTime abiertoHasta, encimaDesde = DateTime.MaxValue, ultimaVezSonando;
+    Vista vista;
+    bool leyendo, sincronizando, hayMusica;
+    DateTime abiertoHasta, pastillaHasta, encimaDesde = DateTime.MaxValue, ultimaVezSonando;
 
     T El<T>(string nombre) { return (T)win.FindName(nombre); }
 
@@ -48,7 +53,7 @@ class Notch
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Notch.xaml"))
             win = (Window)XamlReader.Load(s);
-        pastilla = El<Border>("Pastilla"); caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini");
+        pastilla = El<Border>("Pastilla"); caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
         mini = El<Grid>("Mini"); grande = El<Grid>("Grande");
         titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista");
         llevas = El<TextBlock>("Llevas"); total = El<TextBlock>("Total"); sinCaratula = El<TextBlock>("SinCaratula");
@@ -123,25 +128,27 @@ class Notch
 
         bool ver = hayMusica && !Win32.PantallaCompleta();
         if (ver && !win.IsVisible) win.Show();
-        else if (!ver && win.IsVisible) { Abrir(false); win.Hide(); }
+        else if (!ver && win.IsVisible) { Poner(Vista.Raya); win.Hide(); }
         if (!ver) return;
 
         bool ocupado = menu.IsOpen || Mouse.Captured != null;
-        bool encima = pastilla.IsMouseOver && (DateTime.Now - encimaDesde).TotalMilliseconds > 120;
-        if (encima || (ocupado && abierto)) abiertoHasta = DateTime.Now.AddMilliseconds(250);
-        Abrir(DateTime.Now < abiertoHasta);
+        bool encima = pastilla.IsMouseOver && (DateTime.Now - encimaDesde).TotalMilliseconds > 200;
+        if (encima || (ocupado && vista == Vista.Abierto)) abiertoHasta = DateTime.Now.AddMilliseconds(250);
+        Poner(DateTime.Now < abiertoHasta ? Vista.Abierto : DateTime.Now < pastillaHasta ? Vista.Pastilla : Vista.Raya);
     }
 
-    void Abrir(bool si)
+    void Poner(Vista v)
     {
-        if (si == abierto) return;
-        abierto = si;
-        if (si) LeerVolumen();
-        grande.IsHitTestVisible = si;
-        Animar(pastilla, FrameworkElement.WidthProperty, si ? 380 : 230, 260);
-        Animar(pastilla, FrameworkElement.HeightProperty, si ? 150 : 30, 260);
-        Animar(grande, UIElement.OpacityProperty, si ? 1 : 0, si ? 260 : 100);
-        Animar(mini, UIElement.OpacityProperty, si ? 0 : 1, si ? 100 : 260);
+        if (v == vista) return;
+        vista = v;
+        bool abierto = v == Vista.Abierto;
+        if (abierto) LeerVolumen();
+        grande.IsHitTestVisible = abierto;
+        Animar(pastilla, FrameworkElement.WidthProperty, abierto ? 380 : v == Vista.Pastilla ? 230 : AnchoRaya, 260);
+        Animar(pastilla, FrameworkElement.HeightProperty, abierto ? 150 : v == Vista.Pastilla ? 30 : 6, 260);
+        Animar(grande, UIElement.OpacityProperty, abierto ? 1 : 0, abierto ? 260 : 100);
+        Animar(mini, UIElement.OpacityProperty, v == Vista.Pastilla ? 1 : 0, v == Vista.Pastilla ? 260 : 100);
+        Animar(linea, UIElement.OpacityProperty, v == Vista.Raya ? 1 : 0, v == Vista.Raya ? 260 : 100);
     }
 
     static void Animar(UIElement que, DependencyProperty prop, double a, int ms)
@@ -181,7 +188,7 @@ class Notch
                 artista.Text = datos.Artist;
                 PonerCaratula(null);
                 intentosCaratula = 6; // la carátula suele llegar un poco después que el título
-                if (hayMusica) abiertoHasta = DateTime.Now.AddSeconds(2.5);
+                if (hayMusica) pastillaHasta = DateTime.Now.AddSeconds(3);
             }
             if (intentosCaratula > 0)
             {
@@ -198,6 +205,7 @@ class Notch
             var t = sesion.GetTimelineProperties();
             double fin = (t.EndTime - t.StartTime).TotalSeconds;
             filaProgreso.Visibility = fin > 0 ? Visibility.Visible : Visibility.Hidden;
+            linea.Width = AnchoRaya;
             if (fin > 0)
             {
                 if (Mouse.LeftButton != MouseButtonState.Pressed || !progreso.IsMouseOver)
@@ -207,8 +215,9 @@ class Notch
                 }
                 llevas.Text = Tiempo(progreso.Value);
                 total.Text = Tiempo(fin);
+                linea.Width = AnchoRaya * progreso.Value / fin;
             }
-            if (abierto) LeerVolumen();
+            if (vista == Vista.Abierto) LeerVolumen();
         }
         catch (Exception) { sesion = null; hayMusica = false; } // el reproductor se cerró a mitad: se reintenta en medio segundo
         finally { leyendo = false; }
