@@ -2,12 +2,14 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -19,49 +21,39 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Windows.Media.Control;
+using Windows.UI.Notifications;
+using Windows.UI.Notifications.Management;
 using Estado = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
-// En reposo es una raya para no tapar nada; la pastilla asoma al cambiar de canción
-enum Vista { Raya, Pastilla, Musica, Calendario }
+enum Vista { Nada, Musica, Sistema }
 
 class Notch
 {
-    const double AnchoRaya = 120;
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
-    const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
     static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5);
+    static readonly CultureInfo Es = new CultureInfo("es-ES");
 
     readonly Window win;
-    readonly Border pastilla, caratula, caratulaMini, linea;
-    readonly Grid mini, grande;
-    readonly TextBlock titulo, tituloMini, artista, llevas, total, sinCaratula;
-    readonly Button anterior, pausa, siguiente, silencio;
-    readonly Slider progreso, volumen;
+    readonly IntPtr ventana;
+    readonly Border musica, sistema, panelMusica, panelSistema, caratula, caratulaMini, linea;
+    readonly TextBlock titulo, tituloMini, artista, artistaMini, llevas, total, sinCaratula;
+    readonly Button anterior, pausa, pausaMini, siguiente, silencio, silencioSistema;
+    readonly Slider progreso;
+    readonly Slider[] volumenes;
     readonly DockPanel filaProgreso;
     readonly ContextMenu menu;
-
-    static readonly CultureInfo Es = new CultureInfo("es-ES");
-    readonly Random azar = new Random();
-    readonly StackPanel barras;
-    readonly DockPanel aviso;
-    readonly Grid calendario;
-    readonly Pila[] pilas = { new Pila(), new Pila(), new Pila() };
-    SolidColorBrush color = Brushes.White; // sale de la carátula
-    bool sonando, pideCalendario, enAviso;
-    int bateria = -1, mesVisto;
-    bool? enchufado;
-    string mesPintado, medido;
-    double anchoPastilla, ancho;
-    bool tituloFijo = (int)(Registry.GetValue(ClaveNotch, "TituloFijo", 1) ?? 1) == 1;
+    readonly Pila pila = new Pila();
 
     GlobalSystemMediaTransportControlsSessionManager gestor;
     Sesion sesion;
-    string cancion = "";
-    int intentosCaratula, tic;
-    Vista vista;
-    bool leyendo, sincronizando, hayMusica;
-    DateTime abiertoHasta, pastillaHasta, encimaDesde = DateTime.MaxValue, ultimaVezSonando, ultimaSesion;
+    string cancion = "", mesPintado, avisosPintados;
+    int intentosCaratula, tic, mesVisto;
+    Vista vista, vistaForzada;
+    bool leyendo, leyendoAvisos, sincronizando, hayMusica, sonando, hastaQueSalga;
+    DateTime abiertoHasta, encimaDesde, ultimaVezSonando, ultimaSesion;
+    SolidColorBrush color = Brushes.White; // sale de la carátula
+    volatile Barra barra; // lo rellena otro hilo
 
     T El<T>(string nombre) { return (T)win.FindName(nombre); }
 
@@ -69,63 +61,54 @@ class Notch
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Notch.xaml"))
             win = (Window)XamlReader.Load(s);
-        pastilla = El<Border>("Pastilla"); caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
-        mini = El<Grid>("Mini"); grande = El<Grid>("Grande");
-        titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista");
+        musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); panelMusica = El<Border>("PanelMusica"); panelSistema = El<Border>("PanelSistema");
+        caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
+        titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista"); artistaMini = El<TextBlock>("ArtistaMini");
         llevas = El<TextBlock>("Llevas"); total = El<TextBlock>("Total"); sinCaratula = El<TextBlock>("SinCaratula");
-        anterior = El<Button>("Anterior"); pausa = El<Button>("Pausa"); siguiente = El<Button>("Siguiente"); silencio = El<Button>("Silencio");
-        progreso = El<Slider>("Progreso"); volumen = El<Slider>("Volumen");
+        anterior = El<Button>("Anterior"); pausa = El<Button>("Pausa"); pausaMini = El<Button>("PausaMini"); siguiente = El<Button>("Siguiente");
+        silencio = El<Button>("Silencio"); silencioSistema = El<Button>("SilencioSistema");
+        progreso = El<Slider>("Progreso"); volumenes = new[] { El<Slider>("Volumen"), El<Slider>("VolumenSistema") };
         filaProgreso = El<DockPanel>("FilaProgreso"); menu = El<ContextMenu>("Menu");
-
-        Colocar(Convert.ToDouble(Registry.GetValue(ClaveNotch, "X", null) ?? Centro(), CultureInfo.InvariantCulture));
-
-        barras = El<StackPanel>("Barras"); aviso = El<DockPanel>("Aviso"); calendario = El<Grid>("Calendario");
-        El<Border>("PilaAviso").Child = pilas[0]; El<Border>("PilaMusica").Child = pilas[1]; El<Border>("PilaCalendario").Child = pilas[2];
-        for (int i = 0; i < 4; i++)
-            barras.Children.Add(new Border { Width = 2.5, Height = 3, CornerRadius = new CornerRadius(1.25), Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center });
-
-        El<Button>("VerCalendario").Click += (o, e) => pideCalendario = true;
-        El<Button>("VerMusica").Click += (o, e) => pideCalendario = false;
-        El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
-        El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
+        El<Border>("PilaMini").Child = pila;
+        musica.ContextMenu = menu;
 
         anterior.Click += (o, e) => Orden(s => s.TrySkipPreviousAsync().Esperar());
         siguiente.Click += (o, e) => Orden(s => s.TrySkipNextAsync().Esperar());
-        pausa.Click += (o, e) =>
-        {
-            pausa.Content = sonando ? "\uE768" : "\uE769"; // sin esperar a que conteste el reproductor
-            Orden(s => s.TryTogglePlayPauseAsync().Esperar());
-        };
+        pausa.Click += Pausar;
+        pausaMini.Click += Pausar;
         progreso.PreviewMouseLeftButtonUp += (o, e) =>
         {
             long t = TimeSpan.FromSeconds(progreso.Value).Ticks;
             Orden(s => s.TryChangePlaybackPositionAsync(t).Esperar());
         };
-        volumen.ValueChanged += (o, e) => { if (!sincronizando) Audio.Usar(v => v.SetMasterVolumeLevelScalar((float)(volumen.Value / 100), Guid.Empty)); };
-        silencio.Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }); LeerVolumen(); };
-        pastilla.MouseWheel += (o, e) => { LeerVolumen(); volumen.Value += e.Delta > 0 ? 2 : -2; };
-
-        pastilla.MouseEnter += (o, e) => encimaDesde = DateTime.Now;
-        pastilla.MouseLeave += (o, e) => encimaDesde = DateTime.MaxValue;
-        pastilla.MouseLeftButtonDown += (o, e) =>
+        foreach (var v in volumenes)
+            v.ValueChanged += (o, e) => { if (!sincronizando) PonerVolumen(e.NewValue); };
+        foreach (var b in new[] { silencio, silencioSistema })
+            b.Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }); LeerVolumen(); };
+        foreach (var b in new[] { musica, sistema, panelMusica, panelSistema })
+            b.MouseWheel += (o, e) => { LeerVolumen(); PonerVolumen(volumenes[0].Value + (e.Delta > 0 ? 2 : -2)); LeerVolumen(); };
+        foreach (var b in new[] { musica, sistema })
         {
-            win.DragMove(); // vuelve al soltar el ratón
-            Colocar(win.Left);
-            GuardarX();
-        };
+            b.MouseEnter += (o, e) => encimaDesde = DateTime.Now;
+            b.MouseLeave += (o, e) => hastaQueSalga = false;
+        }
+        musica.MouseEnter += (o, e) => musica.Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
+        musica.MouseLeave += (o, e) => musica.Background = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255));
+
+        // Los paneles de Windows siguen a un clic: Win+N las notificaciones y Win+A los ajustes rápidos
+        El<StackPanel>("Reloj").MouseLeftButtonUp += (o, e) => PanelWindows('N');
+        El<Border>("Avisos").MouseLeftButtonUp += (o, e) => PanelWindows('N');
+        El<StackPanel>("Estado").MouseLeftButtonUp += (o, e) => PanelWindows('A');
+        El<Button>("AbrirAvisos").Click += (o, e) => PanelWindows('N');
+        El<Button>("AbrirAjustes").Click += (o, e) => PanelWindows('A');
+        El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
+        El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
         menu.Opened += (o, e) =>
         {
-            Win32.SetForegroundWindow(new WindowInteropHelper(win).Handle); // si no, el menú no se cierra al hacer clic fuera
+            Win32.SetForegroundWindow(ventana); // si no, el menú no se cierra al hacer clic fuera
             El<MenuItem>("Inicio").IsChecked = Registry.GetValue(ClaveInicio, "Notch", null) != null;
         };
-        El<MenuItem>("Fijo").IsChecked = tituloFijo;
-        El<MenuItem>("Fijo").Click += (o, e) =>
-        {
-            tituloFijo = El<MenuItem>("Fijo").IsChecked;
-            Registry.SetValue(ClaveNotch, "TituloFijo", tituloFijo ? 1 : 0);
-        };
-        El<MenuItem>("Centrar").Click += (o, e) => { Colocar(Centro()); GuardarX(); };
         El<MenuItem>("Cerrar").Click += (o, e) => Application.Current.Shutdown();
         El<MenuItem>("Inicio").Click += (o, e) =>
         {
@@ -135,159 +118,187 @@ class Notch
                 using (var k = Registry.CurrentUser.OpenSubKey(ClaveInicio.Substring(18), true)) k.DeleteValue("Notch", false);
         };
 
-        win.SourceInitialized += (o, e) =>
-        {
-            var h = new WindowInteropHelper(win).Handle;
-            // No roba el foco al hacer clic ni sale en Alt+Tab
-            Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x08000000 | 0x80);
-        };
-        new WindowInteropHelper(win).EnsureHandle();
+        ventana = new WindowInteropHelper(win).EnsureHandle();
+        // No roba el foco al hacer clic ni sale en Alt+Tab
+        Win32.SetWindowLong(ventana, -20, Win32.GetWindowLong(ventana, -20) | 0x08000000 | 0x80);
 
+        new Thread(() => { while (true) { barra = Barra.Leer(); Thread.Sleep(1500); } }) { IsBackground = true }.Start();
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
 
-        // Para ver una vista sin tocar el ratón: Notch.exe --ver musica | calendario | bateria
-        if (ver == "bateria") win.Dispatcher.InvokeAsync(async () => { await Task.Delay(4000); Avisar("Cargando"); });
-        else if (ver != null) { pideCalendario = ver == "calendario"; abiertoHasta = DateTime.Now.AddSeconds(8); }
+        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | sistema
+        if (ver != null)
+        {
+            vistaForzada = ver == "musica" ? Vista.Musica : Vista.Sistema;
+            abiertoHasta = DateTime.Now.AddSeconds(8);
+        }
     }
-
-    double Centro() { return (SystemParameters.PrimaryScreenWidth - win.Width) / 2; }
-
-    void Colocar(double x)
-    {
-        win.Left = Math.Max(0, Math.Min(SystemParameters.PrimaryScreenWidth - win.Width, x));
-        win.Top = 0;
-    }
-
-    void GuardarX() { Registry.SetValue(ClaveNotch, "X", win.Left.ToString(CultureInfo.InvariantCulture)); }
 
     void Tic()
     {
-        if (tic++ % 5 == 0) LeerMusica();
+        if (tic % 5 == 0) LeerMusica();
+        if (tic % 10 == 0) { LeerReloj(); LeerVolumen(); Colocar(); }
+        if (tic % 30 == 0) LeerAvisos();
+        tic++;
 
-        if (tic % 10 == 1) LeerReloj();
-
-        bool ver = !Win32.PantallaCompleta();
-        if (ver && !win.IsVisible) win.Show();
-        else if (!ver && win.IsVisible) { Poner(Vista.Raya); win.Hide(); }
+        bool ver = barra != null && !Win32.PantallaCompleta();
+        if (ver && !win.IsVisible) { Colocar(); win.Show(); }
+        else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); }
         if (!ver) return;
+        Win32.PonerEncima(ventana, barra);
 
-        bool ocupado = menu.IsOpen || Mouse.Captured != null;
-        bool encima = pastilla.IsMouseOver && (DateTime.Now - encimaDesde).TotalMilliseconds > 200;
-        if (encima || (ocupado && vista >= Vista.Musica)) abiertoHasta = new DateTime(Math.Max(abiertoHasta.Ticks, DateTime.Now.AddMilliseconds(250).Ticks));
-        Poner(DateTime.Now < abiertoHasta ? (hayMusica && !pideCalendario ? Vista.Musica : Vista.Calendario) : DateTime.Now < pastillaHasta || (tituloFijo && hayMusica) ? Vista.Pastilla : Vista.Raya);
+        var ahora = DateTime.Now;
+        Vista quiere = musica.IsMouseOver ? Vista.Musica : sistema.IsMouseOver ? Vista.Sistema : Vista.Nada;
+        bool esperado = (ahora - encimaDesde).TotalMilliseconds > 250;
+        bool dentro = panelMusica.IsMouseOver || panelSistema.IsMouseOver || (vista != Vista.Nada && Mouse.Captured != null);
+        if (menu.IsOpen || hastaQueSalga) Poner(Vista.Nada);
+        else if (quiere != Vista.Nada && esperado) { abiertoHasta = ahora.AddMilliseconds(300); Poner(quiere); }
+        else if (dentro) abiertoHasta = ahora.AddMilliseconds(300);
+        else if (ahora > abiertoHasta) Poner(Vista.Nada);
+        else if (vistaForzada != Vista.Nada) { Poner(vistaForzada); vistaForzada = Vista.Nada; }
+    }
+
+    // Encaja cada trozo en su hueco de la barra de tareas
+    void Colocar()
+    {
+        var b = barra;
+        if (b == null) return;
+        double f = SystemParameters.PrimaryScreenHeight / Win32.GetSystemMetrics(1);
+        win.Left = b.Fin * f - win.Width;
+        win.Top = b.Abajo * f - win.Height;
+        double alto = (b.Abajo - b.Arriba) * f;
+
+        sistema.Visibility = Visibility.Visible;
+        sistema.Height = alto;
+        sistema.Width = (b.Fin - b.Sistema) * f;
+        sistema.Background = new LinearGradientBrush(Win32.ColorEn(b.Sistema - 3, b.Arriba + 6), Win32.ColorEn(b.Fin + 2, b.Arriba + 6), 0);
+
+        double libre = (b.Bandeja - b.Iconos) * f - 16;
+        musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
+        musica.MaxWidth = Math.Max(0, libre);
+        musica.Height = alto - 8;
+        musica.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
     }
 
     void Poner(Vista v)
     {
-        bool asomando = DateTime.Now < pastillaHasta;
-        if (enAviso && !asomando)
-        {
-            enAviso = false;
-            if (vista == Vista.Pastilla) { Ver(mini, true); Ver(aviso, false); }
-        }
-        // Las barritas solo salen al cambiar de canción: fijas distraen y gastan batería
-        barras.Visibility = asomando ? Visibility.Visible : Visibility.Collapsed;
-        if (v == Vista.Pastilla && asomando && sonando) MoverBarras();
-        MedirPastilla(asomando);
-        if (!hayMusica) linea.Width = 0;
-        El<Button>("VerMusica").Visibility = hayMusica ? Visibility.Visible : Visibility.Hidden;
-        if (v == vista)
-        {
-            if (v == Vista.Pastilla && ancho != anchoPastilla) Animar(pastilla, FrameworkElement.WidthProperty, ancho = anchoPastilla, 300, new QuinticEase());
-            return;
-        }
-
-        bool crece = v > vista;
+        if (v == vista) return;
         vista = v;
-        if (v == Vista.Musica) LeerVolumen();
-        if (v < Vista.Musica) { pideCalendario = false; mesVisto = 0; PintarMes(); }
-
-        double[] alto = { 6, 24, 178, 206 }, radio = { 4, 12, 28, 28 };
-        ancho = v == Vista.Raya ? AnchoRaya : v == Vista.Pastilla ? anchoPastilla : 380;
-        double r = radio[(int)v];
-        pastilla.CornerRadius = new CornerRadius(0, 0, r, r);
-        // Al abrirse se pasa un pelín y vuelve, como un muelle; al cerrarse no
-        var curva = crece ? (EasingFunctionBase)new BackEase { Amplitude = 0.3 } : new QuinticEase();
-        Animar(pastilla, FrameworkElement.WidthProperty, ancho, 380, curva);
-        Animar(pastilla, FrameworkElement.HeightProperty, alto[(int)v], 380, curva);
-        Ver(El<Grid>("Raya"), v == Vista.Raya);
-        Ver(mini, v == Vista.Pastilla && !enAviso);
-        Ver(aviso, v == Vista.Pastilla && enAviso);
-        Ver(grande, v == Vista.Musica);
-        Ver(calendario, v == Vista.Calendario);
+        if (v == Vista.Nada) { mesVisto = 0; PintarMes(); }
+        if (v == Vista.Sistema) LeerAvisos();
+        Ver(panelMusica, v == Vista.Musica);
+        Ver(panelSistema, v == Vista.Sistema);
     }
 
-    void MedirPastilla(bool conBarras)
+    // Sube desde la barra pasándose un pelín, como un muelle
+    static void Ver(Border panel, bool si)
     {
-        string clave = enAviso + "|" + conBarras + "|" + tituloMini.Text;
-        if (clave == medido) return;
-        medido = clave;
-        var t = new TextBlock { Text = tituloMini.Text, FontSize = tituloMini.FontSize, FontFamily = win.FontFamily };
-        t.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        // márgenes + carátula + barritas
-        anchoPastilla = enAviso ? 230 : Math.Min(240, Math.Ceiling(t.DesiredSize.Width) + 46 + (conBarras ? 28 : 0));
+        if (panel.IsHitTestVisible == si) return;
+        panel.IsHitTestVisible = si;
+        var sube = panel.RenderTransform as TranslateTransform;
+        if (sube == null || sube.IsFrozen) panel.RenderTransform = sube = new TranslateTransform(0, 30);
+        var curva = si ? (EasingFunctionBase)new BackEase { Amplitude = 0.4 } : new QuinticEase();
+        sube.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(si ? 0 : 30, TimeSpan.FromMilliseconds(si ? 320 : 160)) { EasingFunction = curva });
+        panel.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(si ? 1 : 0, TimeSpan.FromMilliseconds(si ? 160 : 120)));
     }
 
-    static void Ver(UIElement que, bool si)
+    void PanelWindows(char tecla)
     {
-        que.IsHitTestVisible = si;
-        Animar(que, UIElement.OpacityProperty, si ? 1 : 0, si ? 300 : 90, new QuinticEase());
+        hastaQueSalga = musica.IsMouseOver || sistema.IsMouseOver; // que el nuestro no se ponga encima del de Windows
+        abiertoHasta = DateTime.MinValue;
+        Poner(Vista.Nada);
+        Win32.ConWindows((byte)tecla);
     }
 
-    static void Animar(UIElement que, DependencyProperty prop, double a, int ms, IEasingFunction curva)
+    void Pausar(object o, RoutedEventArgs e)
     {
-        que.BeginAnimation(prop, new DoubleAnimation(a, TimeSpan.FromMilliseconds(ms)) { EasingFunction = curva });
+        PintarPausa(!sonando); // sin esperar a que conteste el reproductor
+        Orden(s => s.TryTogglePlayPauseAsync().Esperar());
     }
 
-    // De adorno: se mueven mientras suena, no siguen el sonido de verdad
-    void MoverBarras()
-    {
-        foreach (Border b in barras.Children)
-        {
-            b.Background = color;
-            Animar(b, FrameworkElement.HeightProperty, azar.Next(3, 15), 140, null);
-        }
-    }
+    void PintarPausa(bool suena) { pausa.Content = pausaMini.Content = suena ? "\uE769" : "\uE768"; }
 
-    void Asomar(bool deBateria)
-    {
-        enAviso = deBateria;
-        pastillaHasta = DateTime.Now.AddSeconds(3);
-        if (vista == Vista.Pastilla) { Ver(mini, !deBateria); Ver(aviso, deBateria); }
-    }
-
-    void Avisar(string texto)
-    {
-        El<TextBlock>("TextoAviso").Text = texto;
-        Asomar(true);
-    }
+    static void PonerVolumen(double v) { Audio.Usar(a => a.SetMasterVolumeLevelScalar((float)(Math.Max(0, Math.Min(100, v)) / 100), Guid.Empty)); }
 
     void LeerReloj()
     {
         var ahora = DateTime.Now;
-        El<TextBlock>("Hora").Text = ahora.ToString("H:mm", Es);
+        El<TextBlock>("Hora").Text = El<TextBlock>("HoraMini").Text = ahora.ToString("H:mm", Es);
         El<TextBlock>("DiaSemana").Text = Mayuscula(ahora.ToString("dddd", Es));
         El<TextBlock>("Fecha").Text = ahora.ToString("d 'de' MMMM", Es);
-        El<Button>("VerCalendario").Content = ahora.ToString("H:mm", Es) + "  ·  " + ahora.ToString("ddd d MMM", Es).Replace(".", "");
+        El<TextBlock>("FechaMini").Text = ahora.ToString("ddd d MMM", Es).Replace(".", "");
         PintarMes();
 
         Win32.Energia e;
         bool hay = Win32.GetSystemPowerStatus(out e) && (e.Bateria & 128) == 0 && e.Porcentaje <= 100; // el sobremesa no tiene
-        foreach (var p in pilas) p.Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
-        if (!hay) return;
-        bool corriente = e.Corriente == 1;
-        foreach (var p in pilas) p.Pintar(e.Porcentaje, corriente);
-        if (corriente && enchufado == false) Avisar(e.Porcentaje == 100 ? "Cargada" : "Cargando");
-        if (QuedaPoca(bateria, e.Porcentaje, corriente)) Avisar("Queda poca batería");
-        bateria = e.Porcentaje;
-        enchufado = corriente;
+        pila.Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
+        if (hay) pila.Pintar(e.Porcentaje, e.Corriente == 1);
+        if (tic % 50 == 0) El<TextBlock>("IconoRed").Text = IconoRed();
     }
 
-    static bool QuedaPoca(int antes, int ahora, bool corriente)
+    static string IconoRed()
     {
-        return !corriente && ((antes > 20 && ahora <= 20) || (antes > 10 && ahora <= 10));
+        var activas = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Count > 0).ToList();
+        if (activas.Count == 0) return "\uEB5E";
+        return activas.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) ? "\uE701" : "\uE839";
+    }
+
+    async void LeerAvisos()
+    {
+        if (leyendoAvisos) return;
+        leyendoAvisos = true;
+        try
+        {
+            var oyente = UserNotificationListener.Current;
+            if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { PintarAvisos(new string[0][]); return; }
+            var todos = await oyente.GetNotificationsAsync(NotificationKinds.Toast).Esperar();
+            PintarAvisos(todos.OrderByDescending(n => n.CreationTime).Select(Resumen).ToArray());
+        }
+        catch (Exception) { PintarAvisos(new string[0][]); } // sin servicio de notificaciones
+        finally { leyendoAvisos = false; }
+    }
+
+    static string[] Resumen(UserNotification n)
+    {
+        string app = "", linea1 = "", linea2 = "";
+        try { app = n.AppInfo.DisplayInfo.DisplayName; } catch (Exception) { } // programas ya desinstalados
+        try
+        {
+            var textos = n.Notification.Visual.GetBinding("ToastGeneric").GetTextElements().Select(t => t.Text).ToList();
+            linea1 = textos.FirstOrDefault() ?? "";
+            linea2 = string.Join(" ", textos.Skip(1)).Replace("\n", " ");
+        }
+        catch (Exception) { } // notificación sin texto
+        var hora = n.CreationTime.LocalDateTime;
+        return new[] { app, linea1, linea2, hora.ToString(hora.Date == DateTime.Today ? "H:mm" : "d MMM", Es) };
+    }
+
+    void PintarAvisos(string[][] avisos)
+    {
+        string clave = string.Join("\n", avisos.Select(a => string.Join("|", a)));
+        if (clave == avisosPintados) return;
+        avisosPintados = clave;
+        El<Border>("Avisos").Visibility = avisos.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        El<TextBlock>("NumAvisos").Text = avisos.Length > 9 ? "9+" : avisos.Length.ToString();
+
+        var gris = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xA6));
+        var lista = El<StackPanel>("ListaAvisos");
+        lista.Children.Clear();
+        if (avisos.Length == 0) lista.Children.Add(new TextBlock { Text = "No hay nada nuevo", FontSize = 12, Foreground = gris, Margin = new Thickness(0, 4, 0, 2) });
+        foreach (var a in avisos.Take(4))
+        {
+            var arriba = new DockPanel();
+            var hora = new TextBlock { Text = a[3], FontSize = 11, Foreground = gris, Margin = new Thickness(8, 0, 4, 0) };
+            DockPanel.SetDock(hora, Dock.Right);
+            arriba.Children.Add(hora);
+            arriba.Children.Add(new TextBlock { Text = string.Join(" · ", a.Take(2).Where(t => t != "")), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            var fila = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
+            fila.Children.Add(arriba);
+            if (a[2] != "") fila.Children.Add(new TextBlock { Text = a[2], FontSize = 12, Foreground = gris, Margin = new Thickness(0, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+            lista.Children.Add(fila);
+        }
     }
 
     static string Mayuscula(string s) { return char.ToUpper(s[0], Es) + s.Substring(1); }
@@ -369,8 +380,8 @@ class Notch
                 artista.Text = datos.Artist;
                 PonerCaratula(null);
                 intentosCaratula = 6; // la carátula suele llegar un poco después que el título
-                El<Button>("VerMusica").Content = datos.Title;
-                if (hayMusica) Asomar(false);
+                artistaMini.Text = datos.Artist;
+                artistaMini.Visibility = string.IsNullOrEmpty(datos.Artist) ? Visibility.Collapsed : Visibility.Visible;
             }
             if (intentosCaratula > 0)
             {
@@ -378,7 +389,7 @@ class Notch
                 if (datos.Thumbnail != null) PonerCaratula(await LeerImagen(datos.Thumbnail));
             }
 
-            pausa.Content = sonando ? "" : "";
+            PintarPausa(sonando);
             anterior.IsEnabled = info.Controls.IsPreviousEnabled;
             siguiente.IsEnabled = info.Controls.IsNextEnabled;
             progreso.IsHitTestVisible = info.Controls.IsPlaybackPositionEnabled;
@@ -398,9 +409,8 @@ class Notch
                 }
                 llevas.Text = Tiempo(progreso.Value);
                 total.Text = Tiempo(fin);
-                linea.Width = AnchoRaya * progreso.Value / fin;
+                linea.Width = Math.Max(0, musica.ActualWidth - 14) * progreso.Value / fin;
             }
-            if (vista == Vista.Musica) LeerVolumen();
         }
         catch (Exception) { sesion = null; SinMusica(); } // el reproductor se cerró a mitad: se reintenta en medio segundo
         finally { leyendo = false; }
@@ -472,16 +482,17 @@ class Notch
 
     void LeerVolumen()
     {
-        if (Mouse.LeftButton == MouseButtonState.Pressed && volumen.IsMouseOver) return;
+        if (Mouse.LeftButton == MouseButtonState.Pressed && volumenes.Any(x => x.IsMouseOver)) return;
         Audio.Usar(v =>
         {
             float n; bool m;
             v.GetMasterVolumeLevelScalar(out n); v.GetMute(out m);
             sincronizando = true;
-            volumen.Value = Math.Round(n * 100);
+            foreach (var x in volumenes) { x.Value = Math.Round(n * 100); x.Opacity = m ? 0.4 : 1; }
             sincronizando = false;
-            silencio.Content = m ? "" : "";
-            volumen.Opacity = m ? 0.4 : 1;
+            string icono = m ? "\uE74F" : n < 0.01 ? "\uE992" : n < 0.34 ? "\uE993" : n < 0.67 ? "\uE994" : "\uE995";
+            silencio.Content = silencioSistema.Content = icono;
+            El<TextBlock>("IconoVolumen").Text = icono;
         });
     }
 
@@ -493,8 +504,7 @@ class Notch
             && Posicion(98, a, a.AddSeconds(5), true, 1, 100) == 100
             && Posicion(10, new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero), a, true, 1, 100) == 10
             && Tiempo(65) == "1:05" && Tiempo(3661) == "1:01:01"
-            && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6
-            && QuedaPoca(21, 20, false) && QuedaPoca(11, 10, false) && !QuedaPoca(20, 19, false) && !QuedaPoca(-1, 15, false) && !QuedaPoca(21, 20, true);
+            && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien ? 0 : 1;
     }
 
@@ -510,6 +520,39 @@ class Notch
             new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
             return app.Run();
         }
+    }
+}
+
+// Dónde está cada cosa en la barra de tareas, en píxeles
+class Barra
+{
+    public int Arriba, Abajo, Iconos, Bandeja, Sistema, Fin;
+
+    // Devuelve null si no reconoce la barra: entonces no se tapa nada y queda la de Windows
+    public static Barra Leer()
+    {
+        try
+        {
+            var raiz = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
+            var marco = raiz.Current.BoundingRectangle;
+            var todo = raiz.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>()
+                .Select(e => new { Clase = e.Current.ClassName, Caja = e.Current.BoundingRectangle }).Where(e => !e.Caja.IsEmpty).ToList();
+            var bandeja = todo.Where(e => e.Clase.StartsWith("SystemTray.")).OrderBy(e => e.Caja.Left).ToList();
+            // La red va justo a la izquierda del volumen, y el reloj es lo último
+            int volumen = bandeja.FindIndex(e => e.Clase == "SystemTray.OmniButtonCenter");
+            var reloj = bandeja.Last(e => e.Clase == "SystemTray.OmniButton");
+            var escritorio = bandeja.LastOrDefault(e => e.Clase == "SystemTray.ShowDesktopButton");
+            if (volumen < 1) return null;
+            return new Barra
+            {
+                Arriba = (int)marco.Top, Abajo = (int)marco.Bottom,
+                Iconos = (int)todo.Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Max(e => e.Caja.Right),
+                Bandeja = (int)bandeja[0].Caja.Left,
+                Sistema = (int)bandeja[volumen - 1].Caja.Left,
+                Fin = (int)(escritorio != null ? escritorio.Caja.Left : reloj.Caja.Right)
+            };
+        }
+        catch (Exception) { return null; } // el Explorador se está reiniciando
     }
 }
 
@@ -561,10 +604,41 @@ static class Win32
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 
-    // ponytail: solo mira la pantalla principal, que es donde vive el notch
+    [StructLayout(LayoutKind.Sequential)] struct Punto { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Punto p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int que);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int an, int al, int opciones);
+    [DllImport("user32.dll")] static extern void keybd_event(byte tecla, byte sc, int opciones, IntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern int GetPixel(IntPtr dc, int x, int y);
+
+    // Al pulsar la barra, Windows la pone delante: solo entonces hay que volver a subir
+    public static void PonerEncima(IntPtr h, Barra b)
+    {
+        var clase = new StringBuilder(64);
+        GetClassName(GetAncestor(WindowFromPoint(new Punto { X = (b.Sistema + b.Fin) / 2, Y = (b.Arriba + b.Abajo) / 2 }), 2), clase, 64);
+        if (clase.ToString() == "Shell_TrayWnd") SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+    }
+
+    public static Color ColorEn(int x, int y)
+    {
+        var dc = GetDC(IntPtr.Zero);
+        int c = GetPixel(dc, x, y);
+        ReleaseDC(IntPtr.Zero, dc);
+        return c == -1 ? Color.FromRgb(0x20, 0x28, 0x30) : Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16));
+    }
+
+    public static void ConWindows(byte tecla)
+    {
+        keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(tecla, 0, 0, IntPtr.Zero);
+        keybd_event(tecla, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero);
+    }
+
+    // ponytail: solo mira la pantalla principal, que es donde está la barra con el reloj
     public static bool PantallaCompleta()
     {
         var h = GetForegroundWindow();

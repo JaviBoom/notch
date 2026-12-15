@@ -1,18 +1,16 @@
 # Notch
 
-Una raya fina arriba de la pantalla, en Windows 11, que marca por dónde va la canción. Al cambiar de tema asoma el título y al pasar el ratón se abre con la carátula, los controles, el progreso y el volumen.
+Cambia la parte derecha de la barra de tareas de Windows 11 por una propia: música, red, volumen, batería, hora y notificaciones.
 
-Funciona con cualquier reproductor que avise a Windows de lo que suena (Spotify, YouTube en el navegador...).
+Al pasar el ratón por la música suben los controles. Al pasarlo por la hora suben el calendario, el volumen y las últimas notificaciones.
 
 ## Uso
 
     powershell -ExecutionPolicy Bypass -File compilar.ps1
 
-Compila con lo que ya trae Windows y lo abre. No hay que instalar nada.
+Compila con lo que ya trae Windows y lo abre. No hay que instalar nada ni se modifica Windows: es una ventana colocada encima de la barra. Al cerrarla vuelve la de siempre.
 
-- Arrastrar para moverlo a un lado.
 - Rueda del ratón encima para el volumen.
-- Clic derecho para dejar el título siempre a la vista o solo la raya, centrarlo, abrirlo al encender el PC o cerrarlo.
-- Clic en la hora para ver el calendario. Sin música (o tras 5 minutos en pausa) sale directamente.
-- Avisa al enchufar el cargador y cuando la batería baja al 20 % y al 10 %.
-- Se esconde con algo a pantalla completa.
+- Clic en la hora para las notificaciones de Windows, y en la red o la batería para los ajustes rápidos.
+- Clic derecho para abrirlo al encender el PC o cerrarlo.
+- La música se quita si no suena nada, tras 5 minutos en pausa o si los iconos no dejan hueco.
