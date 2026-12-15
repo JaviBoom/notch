@@ -1049,7 +1049,7 @@ class Notch
             && Posicion(10, a, a.AddSeconds(5), false, 1, 100) == 10
             && Posicion(98, a, a.AddSeconds(5), true, 1, 100) == 100
             && Posicion(10, new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero), a, true, 1, 100) == 10
-            && Iconos.Ventanas("Brave: 2 ventanas en ejecución anclado") == 2 && Iconos.Ventanas("Terminal - 2 ventanas en ejecución y 1 grupo") == 2 && Iconos.Ventanas("WhatsApp anclado") == 0 && Iconos.Ventanas("Nota: 3 cosas: 1 ventana en ejecución") == 1
+            && Iconos.Ventanas("Brave: 2 ventanas en ejecución anclado") == 2 && Iconos.Ventanas("Terminal - 2 ventanas en ejecución y 1 grupo") == 2 && Iconos.Ventanas("Terminal-1 ventana en ejecución y 1 grupo") == 1 && Iconos.Ventanas("WhatsApp anclado") == 0 && Iconos.Ventanas("Nota: 3 cosas: 1 ventana en ejecución") == 1
             && IdAudio(@"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{ab}#{cd}") == "{0.0.0.00000000}.{ab}" && Duracion(12000) == "3 h 20 min" && Duracion(300) == "5 min"
             && Tiempo(65) == "1:05" && Tiempo(3661) == "1:01:01"
             && Versos("[ar:X]\n[00:12.50] Uno\r\n[01:02.00]\n").Select(v => v.Cuando + v.Texto).SequenceEqual(new[] { 12.5 + "Uno", 62 + "" })
