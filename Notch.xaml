@@ -134,6 +134,8 @@
       </Grid>
     </Border>
 
+    <Border x:Name="ZonaEquipo" Style="{StaticResource Zona}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" AutomationProperties.Name="Procesador y memoria"/>
+
     <!-- Sale un momento en el sitio de la música cuando pasa algo -->
     <Border x:Name="Isla" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#0D1013" CornerRadius="14" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
       <StackPanel x:Name="IslaDentro" Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,14,0">
@@ -317,6 +319,41 @@
         </DockPanel>
         <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0,-4,0"><StackPanel x:Name="ListaAvisos"/></ScrollViewer>
         <Button x:Name="NoMolestar" Style="{StaticResource Fila}" Content="No molestar" Margin="-10,6,-6,-6"/>
+      </StackPanel>
+    </Border>
+    <Border x:Name="PanelEquipo" Style="{StaticResource Panel}" Width="330">
+      <StackPanel Margin="16,16,16,14">
+        <DockPanel>
+          <Border x:Name="AnillosGrandes" Margin="0,0,18,0" VerticalAlignment="Center"/>
+          <StackPanel VerticalAlignment="Center">
+            <DockPanel Margin="0,0,0,8">
+              <TextBlock x:Name="ProcesadorValor" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Border Width="8" Height="8" CornerRadius="4" Background="#0A84FF" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Procesador" FontSize="13"/>
+              </StackPanel>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+              <TextBlock x:Name="MemoriaValor" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Border Width="8" Height="8" CornerRadius="4" Background="#30D158" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Memoria" FontSize="13"/>
+                <TextBlock x:Name="MemoriaDetalle" FontSize="11" Foreground="#A6A6A6"/>
+              </StackPanel>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,0">
+              <TextBlock x:Name="DiscoValor" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Border Width="8" Height="8" CornerRadius="4" Background="#FF9F0A" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Disco" FontSize="13"/>
+                <TextBlock x:Name="DiscoDetalle" FontSize="11" Foreground="#A6A6A6"/>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </DockPanel>
+        <TextBlock Text="Lo que más memoria usa" FontSize="12" Foreground="#A6A6A6" Margin="0,14,0,4"/>
+        <StackPanel x:Name="Programas" MinHeight="140"/>
+        <Button x:Name="Tareas" Style="{StaticResource Fila}" Content="Administrador de tareas" Margin="-10,6,-10,-6"/>
       </StackPanel>
     </Border>
   </Grid>

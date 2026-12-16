@@ -44,7 +44,7 @@ static class Tono
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
-enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos }
+enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo }
 
 class Notch
 {
@@ -66,6 +66,7 @@ class Notch
     readonly Dictionary<Vista, Border> zonas = new Dictionary<Vista, Border>(), paneles = new Dictionary<Vista, Border>();
     readonly StackPanel[] barras;
     readonly Border isla;
+    readonly Anillos anillos = new Anillos(24, 3, 0.05, Equipo.Azul, Equipo.Verde), anillosGrandes = new Anillos(104, 10, 0.01, Equipo.Azul, Equipo.Verde, Equipo.Naranja);
     string islaQue = "";
     DateTime islaHasta;
     double libre;
@@ -118,6 +119,9 @@ class Notch
         }
         isla = El<Border>("Isla");
         zonas[Vista.Bateria].Child = pila;
+        zonas[Vista.Equipo].Child = anillos;
+        El<Border>("AnillosGrandes").Child = anillosGrandes;
+        El<Button>("Tareas").Click += (o, e) => AbrirWindows("taskmgr.exe");
         El<Border>("Escritorio").MouseLeftButtonUp += (o, e) =>
         {
             var tipo = Type.GetTypeFromProgID("Shell.Application");
@@ -254,7 +258,7 @@ class Notch
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
 
-        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos
+        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos | equipo
         if (ver != null && Enum.TryParse(ver, true, out vistaForzada)) abiertoHasta = DateTime.Now.AddSeconds(8);
     }
 
@@ -274,6 +278,7 @@ class Notch
         if (tic % 50 == 0) PintarFondo();
         if (tic % 600 == 0) PintarRed(); // por si se escapa algún aviso
         if (tic % (animar ? 30 : 100) == 0) LeerAvisos();
+        if (tic % (vista == Vista.Equipo ? 20 : animar ? 30 : 100) == 0) LeerEquipo();
         tic++;
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
@@ -332,10 +337,17 @@ class Notch
         if (sistema.Background == null) PintarFondo();
 
         libre = (b.Bandeja - b.Iconos) * f - 16;
+        // Si no hay sitio para todo, manda la música
+        double hueco = libre > 40 && !(hayMusica && libre > 120 && libre <= 160) ? 40 : 0;
+        var equipo = zonas[Vista.Equipo];
+        equipo.Visibility = hueco > 0 ? Visibility.Visible : Visibility.Collapsed;
+        equipo.Height = alto - 8;
+        equipo.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 2, 4);
+        libre -= hueco;
         musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
         musica.MaxWidth = Math.Max(0, libre);
         musica.Height = alto - 8;
-        musica.Margin = isla.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6, 4);
+        musica.Margin = isla.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6 + hueco, 4);
         isla.Height = musica.Height;
     }
 
@@ -480,6 +492,7 @@ class Notch
         vista = v;
         if (v == Vista.Nada) { mesVisto = 0; PintarMes(); }
         if (v == Vista.Avisos) LeerAvisos();
+        if (v == Vista.Equipo) { cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
         if (v == Vista.Red) LeerRed();
         if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); }
         if (v == Vista.Bateria) LeerEnergia();
@@ -784,10 +797,28 @@ class Notch
             var todos = await oyente.GetNotificationsAsync(NotificationKinds.Toast).Esperar();
             conAvisos = new HashSet<string>(todos.Select(IdAplicacion));
             PintarIconos();
+            foreach (var n in todos) await LeerIcono(n);
             PintarAvisos(todos.OrderByDescending(n => n.CreationTime).Select(Resumen).ToArray());
         }
         catch (Exception) { PintarAvisos(new string[0][]); } // sin servicio de notificaciones
         finally { leyendoAvisos = DateTime.MinValue; }
+    }
+
+    readonly Dictionary<string, ImageSource> iconosAvisos = new Dictionary<string, ImageSource>();
+
+    // Una vez por programa. El logo que da la notificación es el segundo plato: suele traer margen, pero vale para las del móvil y las de Windows
+    async Task LeerIcono(UserNotification n)
+    {
+        string id = IdAplicacion(n);
+        if (iconosAvisos.ContainsKey(id)) return;
+        ImageSource img = null;
+        try
+        {
+            if (id != "") img = await Task.Run(() => Aplicacion.Icono(id.Substring(7), id, 64));
+            if (img == null) img = await LeerImagen(n.AppInfo.DisplayInfo.GetLogo(new Windows.Foundation.Size(64, 64)));
+        }
+        catch (Exception) { } // sin logo: sale la campana
+        iconosAvisos[id] = img;
     }
 
     static string IdAplicacion(UserNotification n)
@@ -845,11 +876,11 @@ class Notch
             bool abierto = cuantas > 1 && desplegados.Contains(cual);
             if (cuantas > 1)
             {
-                var cabecera = new Button { Style = (Style)win.FindResource("Texto"), Content = grupo.First()[0] + " · " + (abierto ? "ver menos" : "ver las " + cuantas), FontSize = 11, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1, 4, 0, -4) };
+                var cabecera = new Button { Style = (Style)win.FindResource("Texto"), Content = grupo.First()[0] + " · " + (abierto ? "ver menos" : "ver las " + cuantas), FontSize = 11, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(35, 4, 0, -4) };
                 cabecera.Click += (o, e) => Desplegar(cual);
                 lista.Children.Add(cabecera);
             }
-            foreach (var a in grupo.Take(abierto ? 20 : 1)) lista.Children.Add(FilaAviso(a, cuantas > 1, abierto));
+            foreach (var a in grupo.Take(abierto ? 20 : 1)) lista.Children.Add(FilaAviso(a, cuantas > 1, abierto, a == grupo.First()));
         }
     }
 
@@ -863,7 +894,7 @@ class Notch
     }
 
     // Al pulsarla abre el programa del que viene, como las de Windows
-    Border FilaAviso(string[] a, bool enGrupo, bool entera)
+    Border FilaAviso(string[] a, bool enGrupo, bool entera, bool conIcono)
     {
         uint id = uint.Parse(a[4]);
         var arriba = new DockPanel();
@@ -879,7 +910,13 @@ class Notch
         var dentro = new StackPanel();
         dentro.Children.Add(arriba);
         if (a[2] != "") dentro.Children.Add(new TextBlock { Text = a[2], FontSize = 12, Foreground = Gris, Margin = new Thickness(0, 0, 4, 0), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = entera ? 160 : 50 });
-        var fila = new Border { Style = (Style)win.FindResource("Zona"), Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(8, 4, 4, 5), Child = dentro };
+        // En un grupo abierto el icono va solo en la primera, y las demás dejan el hueco
+        var todo = new DockPanel();
+        var hueco = new Border { Width = 24, Height = 24, Margin = new Thickness(0, 3, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+        if (conIcono) hueco.Child = DibujoAviso(a[5]);
+        todo.Children.Add(hueco);
+        todo.Children.Add(dentro);
+        var fila = new Border { Style = (Style)win.FindResource("Zona"), Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(8, 4, 4, 5), Child = todo };
         fila.MouseLeftButtonUp += (o, e) =>
         {
             abiertoHasta = DateTime.MinValue;
@@ -888,6 +925,100 @@ class Notch
             Borrar(new[] { id });
         };
         return fila;
+    }
+
+    FrameworkElement DibujoAviso(string id)
+    {
+        ImageSource img;
+        if (iconosAvisos.TryGetValue(id, out img) && img != null) return Imagen(img);
+        return new TextBlock { Text = "\uEA8F", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 17, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    static Image Imagen(ImageSource img)
+    {
+        var i = new Image { Source = img };
+        RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
+        return i;
+    }
+
+    bool leyendoProgramas;
+
+    // En la barra solo se repinta si algo cambia un 5 %. El disco y los programas, solo con el panel abierto
+    async void LeerEquipo()
+    {
+        double cpu = Equipo.Procesador(), total, usada;
+        Equipo.Memoria(out total, out usada);
+        anillos.Poner(cpu, usada / total);
+        if (vista != Vista.Equipo) return;
+
+        var disco = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+        double lleno = 1 - (double)disco.TotalFreeSpace / disco.TotalSize;
+        anillosGrandes.Poner(cpu, usada / total, lleno);
+        El<TextBlock>("ProcesadorValor").Text = cpu.ToString("P0", Es);
+        El<TextBlock>("MemoriaValor").Text = (usada / total).ToString("P0", Es);
+        El<TextBlock>("MemoriaDetalle").Text = Equipo.Gigas(usada) + " de " + Equipo.Gigas(total);
+        El<TextBlock>("DiscoValor").Text = lleno.ToString("P0", Es);
+        El<TextBlock>("DiscoDetalle").Text = Equipo.Gigas(disco.TotalFreeSpace) + " libres";
+
+        if (leyendoProgramas) return;
+        leyendoProgramas = true;
+        try
+        {
+            programas = await Task.Run(() => Equipo.Programas(5));
+            // Con el ratón encima no se mueven: se podría pulsar el que no es
+            if (!El<StackPanel>("Programas").IsMouseOver) PintarProgramas();
+        }
+        finally { leyendoProgramas = false; }
+    }
+
+    List<Equipo.Programa> programas = new List<Equipo.Programa>();
+    readonly Dictionary<string, string> cierres = new Dictionary<string, string>(); // lo que pone el botón de cada programa, si no es la X
+
+    void PintarProgramas()
+    {
+        var filas = El<StackPanel>("Programas");
+        filas.Children.Clear();
+        foreach (var uno in programas)
+        {
+            var p = uno;
+            var fila = new DockPanel { Height = 28 };
+            string paso;
+            if (!cierres.TryGetValue(p.Proceso, out paso)) paso = "";
+            var cerrar = new Button { Height = 22, Margin = new Thickness(6, 0, 0, 0) };
+            if (paso == "") { cerrar.Content = "\uE711"; cerrar.FontSize = 9; cerrar.Width = 22; }
+            else { cerrar.Style = (Style)win.FindResource("Texto"); cerrar.Content = paso; cerrar.FontSize = 12; cerrar.Foreground = new SolidColorBrush(Pila.Rojo); }
+            cerrar.ToolTip = paso == "Forzar" ? "No se ha cerrado solo. Si lo fuerzas se pierde lo que no esté guardado" : "Cerrar " + p.Nombre;
+            System.Windows.Automation.AutomationProperties.SetName(cerrar, (paso == "Forzar" ? "Forzar el cierre de " : "Cerrar ") + p.Nombre);
+            cerrar.Visibility = p.SePuedeCerrar ? Visibility.Visible : Visibility.Hidden;
+            cerrar.IsEnabled = paso != "Cerrando";
+            cerrar.Click += (o, e) => Cerrar(p.Proceso, paso);
+            DockPanel.SetDock(cerrar, Dock.Right);
+            fila.Children.Add(cerrar);
+            var cuanto = new TextBlock { Text = Equipo.Gigas(p.Bytes), FontSize = 12, Foreground = Gris, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(cuanto, Dock.Right);
+            fila.Children.Add(cuanto);
+            fila.Children.Add(new Border { Width = 18, Height = 18, Margin = new Thickness(0, 0, 10, 0), Child = p.Icono == null ? null : Imagen(p.Icono) });
+            fila.Children.Add(new TextBlock { Text = p.Nombre, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            filas.Children.Add(fila);
+        }
+    }
+
+    // X, luego "Cerrar" para confirmar y, si el programa sigue ahí, "Forzar"
+    async void Cerrar(string proceso, string paso)
+    {
+        if (paso == "") { cierres.Clear(); cierres[proceso] = "Cerrar"; PintarProgramas(); return; }
+        cierres[proceso] = "Cerrando";
+        PintarProgramas();
+        bool cerrado = await Task.Run(() =>
+        {
+            if (paso != "Forzar") return Equipo.Cerrar(proceso);
+            Equipo.Forzar(proceso);
+            return true;
+        });
+        cierres.Remove(proceso);
+        if (cerrado) programas.RemoveAll(p => p.Proceso == proceso);
+        else if (vista == Vista.Equipo) cierres[proceso] = "Forzar";
+        PintarProgramas();
     }
 
     static string Mayuscula(string s) { return char.ToUpper(s[0], Es) + s.Substring(1); }
@@ -1183,6 +1314,8 @@ class Notch
             && IdAudio(@"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{ab}#{cd}") == "{0.0.0.00000000}.{ab}" && Duracion(12000) == "3 h 20 min" && Duracion(300) == "5 min"
             && Tiempo(65) == "1:05" && Tiempo(3661) == "1:01:01"
             && Versos("[ar:X]\n[00:12.50] Uno\r\n[01:02.00]\n").Select(v => v.Cuando + v.Texto).SequenceEqual(new[] { 12.5 + "Uno", 62 + "" })
+            && Equipo.Parte(25, 100) == 0.75 && !Equipo.SePuede("svchost", Environment.SystemDirectory + "\\svchost.exe") && !Equipo.SePuede("Notch", "C:\\x\\Notch.exe") && Equipo.SePuede("brave", "C:\\x\\brave.exe") && Equipo.Parte(0, 0) == 0 && Equipo.Gigas(1.5 * (1 << 30)) == "1,5 GB" && Equipo.Gigas(300 * (1 << 20)) == "300 MB"
+            && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien ? 0 : 1;
     }

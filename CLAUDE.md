@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (15 dic 2026, v0.12.1)
+## Estado (16 dic 2026, v0.13.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -34,7 +34,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - `Barra.Leer` busca los huecos con UI Automation. Si una actualización de Windows cambia los nombres, devuelve null y se queda la barra de Windows.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
-- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos` (con el otro cerrado antes).
+- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo` (con el otro cerrado antes).
 - Las animaciones continuas (barritas con `Audio.Nivel`, brillo de la batería) solo van con el cargador puesto. Sin él las barritas desaparecen y la pila queda fija. Es decisión de Javier.
 - Batería: pila tumbada con el número dentro. Antes fue el icono de Windows y luego una bola de líquido, y ninguna le gustó.
 - Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en el clic derecho).
@@ -51,6 +51,14 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
 - Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
 - Lo que falta por comprobar a mano está en la issue de pruebas.
+
+## Equipo e iconos en los avisos (v0.13.0)
+
+- Dos anillos a la izquierda de la bandeja: procesador (azul) y memoria (verde). Solo se repintan si algo cambia un 5 %. Si no caben junto a la música, se quitan ellos.
+- Panel (`Equipo.cs`): procesador, memoria, disco y los 5 programas que más memoria usan, sumando sus procesos. La lista solo se lee con el panel abierto y no se mueve con el ratón encima.
+- El porcentaje del procesador puede no coincidir con el del Administrador de tareas, que cuenta también la velocidad a la que va.
+- Cerrar un programa: X, "Cerrar" para confirmar (como la X de sus ventanas) y, si a los 5 s sigue abierto, "Forzar". No se ofrece para lo de Windows, los protegidos, Notch ni WebView2, que lo usan otros programas por dentro.
+- Cada notificación lleva el icono de su programa. Si no está en `AppsFolder`, se usa el logo que da Windows con la notificación; si tampoco, una campana. Las que llegan del móvil por Enlace Móvil están sin probar.
 
 ## Opciones de los paneles (v0.12.0)
 

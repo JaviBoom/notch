@@ -19,7 +19,8 @@ Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 | Batería | Carga, tiempo que queda, brillo, modo de energía y ahorro siempre que no haya cable. |
 | Sonido | Volumen, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
 | Red | Conexión, wifi y Bluetooth. |
-| Avisos | Notificaciones agrupadas. Al pulsar una se abre su programa. |
+| Avisos | Notificaciones agrupadas, con el icono de su programa. Al pulsar una se abre. |
+| Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. |
 
 Y además:
 
