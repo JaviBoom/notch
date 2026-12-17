@@ -44,7 +44,7 @@ static class Tono
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
-enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo }
+enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude }
 
 partial class Notch
 {
@@ -260,7 +260,7 @@ partial class Notch
         reloj.Tick += (o, e) => Tic();
         reloj.Start();
 
-        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos | equipo
+        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos | equipo | claude
         if (ver != null && Enum.TryParse(ver, true, out vistaForzada)) abiertoHasta = DateTime.Now.AddSeconds(8);
     }
 
@@ -348,6 +348,14 @@ partial class Notch
         equipo.Height = alto - 8;
         equipo.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 2, 4);
         libre -= hueco;
+        // Lo de Claude es lo primero que se quita si la música se queda estrecha
+        double deClaude = hayLimites && hueco > 0 && libre - 100 > (hayMusica ? 200 : 0) ? 100 : 0;
+        var claude = zonas[Vista.Claude];
+        claude.Visibility = deClaude > 0 ? Visibility.Visible : Visibility.Collapsed;
+        claude.Height = alto - 8;
+        claude.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 4 + hueco, 4);
+        libre -= deClaude;
+        hueco += deClaude;
         musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
         musica.MaxWidth = Math.Max(0, libre);
         musica.Height = alto - 8;

@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (17 dic 2026, v0.14.0)
+## Estado (17 dic 2026, v0.15.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -36,7 +36,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Modo avión: se lee del registro (`SystemRadioState`) dos veces por segundo y sale en la isla. Sin probar con la tecla.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
-- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo` (con el otro cerrado antes).
+- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo|claude` (con el otro cerrado antes).
 - Las animaciones continuas (barritas con `Audio.Nivel`, brillo de la batería) solo van con el cargador puesto. Sin él las barritas desaparecen y la pila queda fija. Es decisión de Javier.
 - Batería: pila tumbada con el número dentro. Antes fue el icono de Windows y luego una bola de líquido, y ninguna le gustó.
 - Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en el clic derecho).
@@ -53,6 +53,13 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
 - Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
 - Lo que falta por comprobar a mano está en la issue de pruebas.
+
+## Lo gastado de Claude (v0.15.0)
+
+- Dos barritas junto a los anillos, 5 horas y semana, con lo gastado, igual que en la terminal (decisión de Javier). Naranja desde el 75 %, rojo desde el 90 %.
+- No se pregunta a Anthropic ni se tocan credenciales: la barra de estado de Claude Code (`~/.claude/statusline.js`, en el repo de configuración) deja los límites en `~/.claude/limites.json` y `LeerLimites` mira cada 3 s si ha cambiado.
+- Solo se actualiza al usar Claude Code en ese PC: lo gastado en la web o en el otro PC no sale hasta entonces. Pasada la hora de renovarse se pone a cero.
+- Sin ese archivo no sale nada. Si la música se queda con menos de 200, se quita.
 
 ## Extras y calendario (v0.14.0)
 

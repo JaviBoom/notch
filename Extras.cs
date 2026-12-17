@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Windows.Data.Json;
 using Windows.Devices.Enumeration;
@@ -39,6 +40,7 @@ partial class Notch
         if (tic % 50 == 0 && DateTime.Now > proximoTiempo) LeerTiempo();
         if (tic % 3000 == 100) LeerCascos();
         if (tic % 100 == 30) TicAgenda();
+        if (tic % 30 == 0) LeerLimites();
     }
 
     // ---- Micrófono y cámara: Windows apunta en el registro quién los usa; mientras dura, la hora de fin es 0
@@ -359,10 +361,74 @@ partial class Notch
         catch (Exception) { return 1; } // sin internet o no existe
     }
 
+    // ---- Lo gastado de Claude: la barra de estado de Claude Code deja los límites en un archivo, aquí solo se lee
+
+    static readonly string ArchivoLimites = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "limites.json");
+    JsonObject limites;
+    DateTime limitesDe;
+    bool hayLimites;
+
+    void LeerLimites()
+    {
+        var de = File.GetLastWriteTimeUtc(ArchivoLimites); // si no existe da una fecha de 1601, no un fallo
+        if (de != limitesDe)
+        {
+            string texto;
+            try { texto = File.ReadAllText(ArchivoLimites); }
+            catch (IOException) { texto = ""; }
+            JsonObject o;
+            limites = JsonObject.TryParse(texto, out o) ? o : null;
+            limitesDe = de;
+        }
+        bool horas = PintarLimite("Horas", "five_hour"), semana = PintarLimite("Semana", "seven_day");
+        hayLimites = horas || semana;
+    }
+
+    bool PintarLimite(string cual, string clave)
+    {
+        double usado = 0, renueva = 0;
+        bool hay = limites != null && limites.ContainsKey(clave) && limites[clave].ValueType == JsonValueType.Object
+            && Numero(limites.GetNamedObject(clave), "used_percentage", out usado);
+        if (hay) Numero(limites.GetNamedObject(clave), "resets_at", out renueva);
+        var ahora = DateTime.Now;
+        DateTime? cuando = renueva > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(renueva).ToLocalTime() : (DateTime?)null;
+        int gastado = hay ? Gastado(usado, cuando, ahora) : 0;
+
+        El<TextBlock>(cual + "Mini").Text = hay ? gastado + " %" : "–";
+        El<TextBlock>(cual + "Valor").Text = hay ? gastado + " %" : "–";
+        El<TextBlock>(cual + "Detalle").Text = !hay ? "Sin datos" : cuando == null ? "" : cuando <= ahora ? "Ya se ha renovado"
+            : "Se renueva " + (cuando.Value.Date == ahora.Date ? "" : "el " + cuando.Value.ToString("dddd", Es) + " ") + "a las " + cuando.Value.ToString("H:mm", Es)
+                + (cuando - ahora < TimeSpan.FromHours(24) ? ", en " + Duracion((int)(cuando.Value - ahora).TotalSeconds) : "");
+        var aviso = gastado >= 90 ? new SolidColorBrush(Pila.Rojo) : gastado >= 75 ? new SolidColorBrush(Equipo.Naranja) : null;
+        foreach (var b in new[] { El<Border>(cual + "MiniNivel"), El<Border>(cual + "Nivel") })
+        {
+            bool mini = b.Name.EndsWith("MiniNivel");
+            b.Width = (mini ? 32 : 236) * gastado / 100.0;
+            var tinta = aviso ?? (mini ? Tono.Tinta : Brushes.White);
+            var antes = b.Background as SolidColorBrush;
+            if (antes == null || antes.Color != tinta.Color) b.Background = tinta;
+        }
+        return hay;
+    }
+
+    static bool Numero(JsonObject o, string clave, out double n)
+    {
+        bool hay = o.ContainsKey(clave) && o[clave].ValueType == JsonValueType.Number;
+        n = hay ? o.GetNamedNumber(clave) : 0;
+        return hay;
+    }
+
+    // Pasada la hora de renovarse vuelve a cero, aunque Claude Code no lo haya contado todavía
+    static int Gastado(double usado, DateTime? renueva, DateTime ahora)
+    {
+        return renueva <= ahora ? 0 : (int)Math.Round(Math.Max(0, Math.Min(100, usado)));
+    }
+
     static bool PruebaExtras()
     {
         var dias = new Dictionary<string, int> { { "2026-12-13", 10 }, { "2026-12-14", 25 }, { "2026-12-17", 50 } };
         return Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
+            && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
             && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta";

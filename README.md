@@ -21,6 +21,7 @@ Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 | Red | Conexión, wifi y Bluetooth. |
 | Avisos | Notificaciones agrupadas, con el icono de su programa. Al pulsar una se abre. |
 | Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. También expulsa los USB y recorta la pantalla. |
+| Claude | Lo que llevas gastado de Claude Code en las 5 horas y en la semana, y cuándo se renueva. Solo sale si lo activas. |
 
 Y además:
 
@@ -54,6 +55,7 @@ Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issue
 - Clic derecho para abrirlo al encender el PC o cerrarlo.
 - Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego clic derecho en la barra y marca "Mi calendario". Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
 - Para ver el tiempo: `Notch.exe --ciudad "Madrid"`. Sale en un minuto.
+- Para ver lo gastado de Claude Code: haz que tu `statusLine` guarde en `.claude\limites.json`, en tu carpeta de usuario, el objeto `rate_limits` que recibe. Se actualiza al usar Claude Code.
 - La música se quita si no suena nada, tras 5 minutos en pausa o si los iconos no dejan hueco.
 
 ## Compilar
