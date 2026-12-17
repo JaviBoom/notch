@@ -272,6 +272,7 @@ class Notch
             if (oculta) { if (finEstudio != null) LeerReloj(); return; }
         }
         if (tic % (animar || vista == Vista.Musica ? 5 : 10) == 0) LeerMusica();
+        if (tic % 5 == 0) LeerAvion();
         if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible || libre < 150); }
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
@@ -439,6 +440,17 @@ class Notch
         if (antes != -1 && Math.Abs(b - antes) < 5) return;
         brilloAntes = b;
         if (antes != -1 && islaQue != "cargador" && islaQue != "ahorro") Avisar("brillo", "\uE706", null, null, b, b.ToString(), 1.6);
+    }
+
+    int avionAntes = -1;
+
+    // Windows lo apunta aquí al pulsar la tecla: 1 puesto, 0 quitado
+    void LeerAvion()
+    {
+        int avion = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState", "", 0) as int? ?? 0;
+        if (avion == avionAntes) return;
+        if (avionAntes != -1) Avisar("avion", "\uE709", "Modo avión", avion == 1 ? "Activado" : "Desactivado", -1, null, 2.8);
+        avionAntes = avion;
     }
 
     async void CambioSalida(string id)
@@ -1316,6 +1328,7 @@ class Notch
             && Versos("[ar:X]\n[00:12.50] Uno\r\n[01:02.00]\n").Select(v => v.Cuando + v.Texto).SequenceEqual(new[] { 12.5 + "Uno", 62 + "" })
             && Equipo.Parte(25, 100) == 0.75 && !Equipo.SePuede("svchost", Environment.SystemDirectory + "\\svchost.exe") && !Equipo.SePuede("Notch", "C:\\x\\Notch.exe") && Equipo.SePuede("brave", "C:\\x\\brave.exe") && Equipo.Parte(0, 0) == 0 && Equipo.Gigas(1.5 * (1 << 30)) == "1,5 GB" && Equipo.Gigas(300 * (1 << 20)) == "300 MB"
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
+            && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien ? 0 : 1;
     }
@@ -1373,7 +1386,9 @@ class Barra
                 .OrderBy(e => e.Boton.Caja.Left).ToList();
 
             var bandeja = todo.Where(e => e.Clase.StartsWith("SystemTray.")).ToList();
-            var botones = todo.Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Select(e => e.Boton).ToList();
+            // El de los widgets no es un icono más: con los iconos a la izquierda va pegado a la bandeja
+            var widgets = todo.FirstOrDefault(e => e.Boton.Id == "WidgetsButton");
+            var botones = todo.Where(e => e != widgets).Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Select(e => e.Boton).ToList();
             // La red va justo a la izquierda del volumen, y el reloj es lo último
             int volumen = bandeja.FindIndex(e => e.Clase == "SystemTray.OmniButtonCenter");
             var reloj = bandeja.Last(e => e.Clase == "SystemTray.OmniButton");
@@ -1383,7 +1398,7 @@ class Barra
             {
                 Arriba = (int)marco.Top, Abajo = (int)marco.Bottom,
                 Iconos = (int)botones.Max(e => e.Caja.Right),
-                Bandeja = (int)bandeja[0].Boton.Caja.Left,
+                Bandeja = Tope(botones.Max(e => e.Caja.Right), bandeja[0].Boton.Caja.Left, widgets == null ? Rect.Empty : widgets.Boton.Caja),
                 Sistema = (int)bandeja[volumen - 1].Boton.Caja.Left,
                 Fin = (int)(escritorio ?? reloj).Boton.Caja.Right,
                 SeOculta = Win32.SeOcultaSola(),
@@ -1391,6 +1406,12 @@ class Barra
             };
         }
         catch (Exception) { return null; } // el Explorador se está reiniciando
+    }
+
+    // Hasta dónde llega el hueco libre: la bandeja, o el botón de widgets si está en medio
+    public static int Tope(double iconos, double bandeja, Rect widgets)
+    {
+        return (int)(!widgets.IsEmpty && widgets.Left >= iconos ? Math.Min(bandeja, widgets.Left) : bandeja);
     }
 }
 

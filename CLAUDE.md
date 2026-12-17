@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (16 dic 2026, v0.13.0)
+## Estado (17 dic 2026, v0.13.1)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -32,6 +32,8 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - No se ven las barras de progreso de descargas ni el número de mensajes que algunos programas ponen en su icono. Hay un punto rojo si tienen notificaciones o piden atención.
 
 - `Barra.Leer` busca los huecos con UI Automation. Si una actualización de Windows cambia los nombres, devuelve null y se queda la barra de Windows.
+- Botón de widgets (`WidgetsButton`): la música y los anillos acaban donde empieza. Sin probar con los widgets puestos, en el portátil están quitados.
+- Modo avión: se lee del registro (`SystemRadioState`) dos veces por segundo y sale en la isla. Sin probar con la tecla.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
 - Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo` (con el otro cerrado antes).
