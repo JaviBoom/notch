@@ -15,16 +15,18 @@ Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 | Panel | Qué tiene |
 | --- | --- |
 | Música | Controles, progreso, volumen y la letra al ritmo de la canción. Al pulsar la carátula se abre el programa que suena. |
-| Hora | Calendario y temporizador de estudio: 25 minutos y 5 de descanso, con la cuenta atrás en la barra. |
-| Batería | Carga, tiempo que queda, brillo, modo de energía y ahorro siempre que no haya cable. |
+| Hora | Calendario, tus próximas citas de Google Calendar, el tiempo y un temporizador de estudio: 25 minutos y 5 de descanso, con la cuenta atrás en la barra y lo que llevas hoy y en la semana. |
+| Batería | Carga, tiempo que queda, brillo, modo de energía, ahorro siempre que no haya cable y no apagar la pantalla durante 2 horas. |
 | Sonido | Volumen, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
 | Red | Conexión, wifi y Bluetooth. |
 | Avisos | Notificaciones agrupadas, con el icono de su programa. Al pulsar una se abre. |
-| Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. |
+| Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. También expulsa los USB y recorta la pantalla. |
 
 Y además:
 
 - Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música.
+- También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco y 15 minutos antes de una cita.
+- Un punto sobre el altavoz dice si algún programa usa el micrófono (naranja) o la cámara (verde). En el panel de sonido pone cuál.
 - Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
 - Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
 - Se adapta al tema claro y al oscuro.
@@ -50,6 +52,8 @@ Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issue
 
 - Rueda del ratón encima para el volumen.
 - Clic derecho para abrirlo al encender el PC o cerrarlo.
+- Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego clic derecho en la barra y marca "Mi calendario". Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
+- Para ver el tiempo: `Notch.exe --ciudad "Madrid"`. Sale en un minuto.
 - La música se quita si no suena nada, tras 5 minutos en pausa o si los iconos no dejan hueco.
 
 ## Compilar
@@ -60,4 +64,8 @@ Compila con lo que ya trae Windows y lo abre.
 
 ## Privacidad
 
-Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. Lo único que el programa pide a internet es la letra, a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
+Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. El programa solo pide tres cosas a internet, y las dos últimas solo si las activas: la letra, el tiempo y tu calendario.
+
+La letra va a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
+
+El tiempo se pide a [Open-Meteo](https://open-meteo.com), con el nombre de la ciudad al ponerla y después con su posición aproximada. El calendario se lee directamente de la dirección que pongas, que se guarda en tu PC.

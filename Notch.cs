@@ -46,7 +46,7 @@ static class Tono
 
 enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo }
 
-class Notch
+partial class Notch
 {
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
     const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
@@ -68,6 +68,7 @@ class Notch
     readonly Border isla;
     readonly Anillos anillos = new Anillos(24, 3, 0.05, Equipo.Azul, Equipo.Verde), anillosGrandes = new Anillos(104, 10, 0.01, Equipo.Azul, Equipo.Verde, Equipo.Naranja);
     string islaQue = "";
+    Action islaAccion; // lo que hace al pulsarla
     DateTime islaHasta;
     double libre;
     int volumenAntes = -1;
@@ -176,7 +177,7 @@ class Notch
         El<Button>("Microfono").Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }, 1); LeerMicrofono(); };
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
-        El<Button>("Estudiar").Click += (o, e) => { finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
+        El<Button>("Estudiar").Click += (o, e) => { if (finEstudio != null && !descansando) ApuntarEstudio((Estudio - (finEstudio.Value - DateTime.Now)).TotalMinutes); PintarEstudiado(); finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
@@ -250,6 +251,7 @@ class Notch
         El<Border>("Escritorio").MouseLeftButtonDown += (o, e) => { quedan = 80; vigia.Start(); };
 
         Win32.BajarBarra();
+        PrepararExtras();
         EscucharSonido();
         SystemEvents.DisplaySettingsChanged += (o, e) => win.Dispatcher.BeginInvoke(new Action(CambioPantalla));
         Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += o => win.Dispatcher.BeginInvoke(new Action(PintarRed));
@@ -272,6 +274,7 @@ class Notch
             if (oculta) { if (finEstudio != null) LeerReloj(); return; }
         }
         if (tic % (animar || vista == Vista.Musica ? 5 : 10) == 0) LeerMusica();
+        TicExtras();
         if (tic % 5 == 0) LeerAvion();
         if (tic % 10 == 0) { LeerReloj(); Colocar(); Win32.CartelDeWindows(!win.IsVisible || libre < 150); }
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
@@ -289,7 +292,7 @@ class Notch
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); winPaneles.Hide(); Win32.CartelDeWindows(true); }
         espejo.Mostrar(ver && iconosPropios);
         if (!ver) return;
-        if (islaQue != "" && DateTime.Now > islaHasta) QuitarIsla();
+        if (islaQue != "" && DateTime.Now > islaHasta && !isla.IsMouseOver) QuitarIsla();
         MoverBarras();
 
         var ahora = DateTime.Now;
@@ -360,11 +363,13 @@ class Notch
     }
 
     // La música deja su sitio un par de segundos para contar algo. Solo gasta mientras se mueve
-    bool Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos)
+    bool Avisar(string que, string icono, string texto, string detalle, int nivel, string valor, double segundos, Action accion = null)
     {
         // Si está abierto el panel donde ya se ve eso mismo, sobra
         if (!win.IsVisible || libre < 150 || vista == Vista.Musica || (vista == Vista.Sonido && que == "volumen") || (vista == Vista.Bateria && que == "brillo")) return false;
         islaQue = que;
+        islaAccion = accion;
+        isla.IsHitTestVisible = accion != null; // sin nada que pulsar, los clics van a la música
         islaHasta = DateTime.Now.AddSeconds(segundos);
         El<Border>("IslaImagen").Visibility = icono == null ? Visibility.Visible : Visibility.Collapsed;
         El<Border>("IslaImagen").Background = caratulaMini.Background;
@@ -402,6 +407,8 @@ class Notch
     {
         if (islaQue == "") return;
         islaQue = "";
+        islaAccion = null;
+        isla.IsHitTestVisible = false;
         Estirar(46, false);
     }
 
@@ -504,7 +511,8 @@ class Notch
         vista = v;
         if (v == Vista.Nada) { mesVisto = 0; PintarMes(); }
         if (v == Vista.Avisos) LeerAvisos();
-        if (v == Vista.Equipo) { cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
+        if (v == Vista.Calendario) { PintarEstudiado(); PintarCitas(); if (DateTime.Now - agendaLeida > TimeSpan.FromMinutes(5)) LeerAgenda(false); }
+        if (v == Vista.Equipo) { PintarUsb(); cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
         if (v == Vista.Red) LeerRed();
         if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); }
         if (v == Vista.Bateria) LeerEnergia();
@@ -754,6 +762,7 @@ class Notch
             if (ahora - finEstudio > TimeSpan.FromMinutes(5)) finEstudio = null; // el portátil ha estado suspendido
             else
             {
+                if (!descansando) { ApuntarEstudio(Estudio.TotalMinutes); PintarEstudiado(); }
                 descansando = !descansando;
                 finEstudio = ahora + (descansando ? Descanso : Estudio);
                 System.Media.SystemSounds.Asterisk.Play();
@@ -1052,9 +1061,12 @@ class Notch
         var apagado = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
         foreach (char d in "LMXJVSD") dias.Children.Add(Casilla(d.ToString(), apagado, false));
         for (int i = Hueco(mes); i > 0; i--) dias.Children.Add(new Border());
+        var ocupados = new HashSet<DateTime>(citas.Select(c => c.Inicio.Date));
         for (var d = mes; d.Month == mes.Month; d = d.AddDays(1))
-            dias.Children.Add(Casilla(d.Day.ToString(), Hueco(d) > 4 && d != hoy ? apagado : Brushes.White, d == hoy));
+            dias.Children.Add(Casilla(d.Day.ToString(), ocupados.Contains(d) && d != hoy ? Ocupado : Hueco(d) > 4 && d != hoy ? apagado : Brushes.White, d == hoy));
     }
+
+    static readonly Brush Ocupado = new SolidColorBrush(Color.FromRgb(0x5E, 0xB0, 0xFF)); // los días con alguna cita
 
     static Border Casilla(string texto, Brush tinta, bool hoy)
     {
@@ -1330,13 +1342,14 @@ class Notch
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
-        return bien ? 0 : 1;
+        return bien && PruebaExtras() && Agenda.Prueba() ? 0 : 1;
     }
 
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Contains("--prueba")) return Prueba();
+        if (args.Length == 2 && args[0] == "--ciudad") return PonerCiudad(args[1]);
         using (var turno = new Mutex(false, "NotchMusica"))
         {
             // Se espera un poco por si la anterior se está cerrando para reiniciarse

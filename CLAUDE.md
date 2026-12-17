@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (17 dic 2026, v0.13.1)
+## Estado (17 dic 2026, v0.14.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -53,6 +53,17 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
 - Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
 - Lo que falta por comprobar a mano está en la issue de pruebas.
+
+## Extras y calendario (v0.14.0)
+
+- `Extras.cs`: punto de micrófono (naranja) y cámara (verde) sobre el altavoz, descargas, USB con "Expulsar" en el panel del equipo, no apagar la pantalla (2 horas, en el panel de batería), minutos estudiados, cascos con poca batería, Bloq Mayús, recortar la pantalla y el tiempo.
+- La isla se puede pulsar solo cuando trae una acción (descarga y USB). Una descarga solo se abre de un clic si es un documento, imagen o similar; los programas se enseñan en su carpeta.
+- USB: solo los que Windows da como extraíbles. Un disco duro externo no sale.
+- "No apagar la pantalla" está en el panel de batería, así que en el sobremesa no se ve.
+- El tiempo necesita ciudad: `Notch.exe --ciudad "Madrid"` (vacío la quita). Va a Open-Meteo con las coordenadas a un decimal.
+- `Agenda.cs`: Google Calendar por su dirección secreta iCal. Se copia y se marca "Mi calendario" en el clic derecho; queda en `HKCU\Software\Notch`, nunca en el repo ni en una issue. Es de solo lectura. El almacén de citas de Windows está vacío en el portátil, por eso no se usa.
+- Las citas salen en el panel (4) y en azul en el mes, y la isla avisa 15 minutos antes. En la barra no hay sitio fijo para la próxima.
+- Probado en vivo: calendario (con los festivos públicos de Google), tiempo, descargas y Bloq Mayús. Lo demás, en la issue de pruebas.
 
 ## Equipo e iconos en los avisos (v0.13.0)
 

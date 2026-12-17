@@ -1,0 +1,374 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using Microsoft.Win32;
+using Windows.Data.Json;
+using Windows.Devices.Enumeration;
+using Windows.Media.Devices;
+
+// Lo que avisa en la isla y los botones sueltos de los paneles
+partial class Notch
+{
+    void PrepararExtras()
+    {
+        HwndSource.FromHwnd(ventana).AddHook(MensajeDiscos);
+        isla.MouseLeftButtonUp += (o, e) => { var que = islaAccion; QuitarIsla(); if (que != null) que(); };
+        El<Button>("Encendida").Click += (o, e) => DejarEncendida(encendidaHasta == null);
+        El<Button>("Recortar").Click += (o, e) => AbrirWindows("ms-screenclip:");
+        El<MenuItem>("Calendario").IsChecked = EnlaceAgenda() != "";
+        El<MenuItem>("Calendario").Click += (o, e) => { PonerAgenda(El<MenuItem>("Calendario").IsChecked); El<MenuItem>("Calendario").IsChecked = EnlaceAgenda() != ""; };
+        VigilarDescargas();
+        VigilarUso();
+    }
+
+    void TicExtras()
+    {
+        if (tic % 2 == 0) LeerMayusculas();
+        if (tic % 300 == 20) LeerUso(); // por si se escapa algún aviso o el programa se ha cerrado de golpe
+        if (tic % 10 == 0) PintarEncendida();
+        if (tic % 50 == 0 && DateTime.Now > proximoTiempo) LeerTiempo();
+        if (tic % 3000 == 100) LeerCascos();
+        if (tic % 100 == 30) TicAgenda();
+    }
+
+    // ---- Micrófono y cámara: Windows apunta en el registro quién los usa; mientras dura, la hora de fin es 0
+
+    HashSet<string> usoAntes;
+    const string ClavePermisos = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
+
+    // El hilo se queda dormido hasta que Windows apunta algo: no gasta nada mientras tanto
+    void VigilarUso()
+    {
+        new Thread(() =>
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(ClavePermisos))
+                while (k != null && RegNotifyChangeKeyValue(k.Handle, true, 5, IntPtr.Zero, false) == 0) // 5: claves y valores
+                {
+                    Thread.Sleep(200); // apunta varias cosas seguidas
+                    win.Dispatcher.BeginInvoke(new Action(LeerUso));
+                }
+        }) { IsBackground = true }.Start();
+    }
+
+    async void LeerUso()
+    {
+        var uso = await Task.Run(() => Usando("microphone").Select(p => "Micrófono: " + p).Concat(Usando("webcam").Select(p => "Cámara: " + p)).ToList());
+        var antes = usoAntes;
+        usoAntes = new HashSet<string>(uso);
+        if (antes != null && antes.SetEquals(usoAntes)) return;
+        Ver("PuntoUso", uso.Count > 0);
+        bool camara = uso.Any(u => u.StartsWith("Cámara"));
+        El<System.Windows.Shapes.Ellipse>("PuntoUso").Fill = new System.Windows.Media.SolidColorBrush(camara ? Equipo.Verde : Equipo.Naranja);
+        Escribir("EnUso", string.Join("\n", uso));
+        var nuevo = antes == null ? null : uso.LastOrDefault(u => !antes.Contains(u));
+        if (nuevo == null) return;
+        bool esCamara = nuevo.StartsWith("Cámara");
+        Avisar("uso", esCamara ? "\uE722" : "\uE720", nuevo.Substring(nuevo.IndexOf(": ") + 2), esCamara ? "Usa la cámara" : "Usa el micrófono", -1, null, 2.8);
+    }
+
+    static List<string> Usando(string que)
+    {
+        var lista = new List<string>();
+        using (var raiz = Registry.CurrentUser.OpenSubKey(ClavePermisos + "\\" + que))
+        {
+            if (raiz == null) return lista;
+            foreach (var paquete in raiz.GetSubKeyNames().Where(n => n != "NonPackaged" && Abierta(raiz, n)))
+                lista.Add(Regex.Replace(paquete, @"^.*\.|_[^_]*$", ""));
+            using (var sueltos = raiz.OpenSubKey("NonPackaged"))
+                foreach (var n in sueltos == null ? new string[0] : sueltos.GetSubKeyNames().Where(n => Abierta(sueltos, n)).ToArray())
+                {
+                    string ruta = n.Replace('#', '\\'), proceso = Path.GetFileNameWithoutExtension(ruta);
+                    // Si el programa se cerró de golpe, la hora de fin se queda a 0 para siempre
+                    var vivos = Process.GetProcessesByName(proceso);
+                    foreach (var p in vivos) p.Dispose();
+                    if (vivos.Length == 0) continue;
+                    string nombre = null;
+                    try { nombre = FileVersionInfo.GetVersionInfo(ruta).FileDescription; } catch (IOException) { }
+                    lista.Add(string.IsNullOrWhiteSpace(nombre) ? proceso : nombre.Trim());
+                }
+        }
+        return lista.Distinct().ToList();
+    }
+
+    static bool Abierta(RegistryKey madre, string nombre)
+    {
+        using (var k = madre.OpenSubKey(nombre))
+            return k != null && k.GetValue("LastUsedTimeStart") is long && (long)k.GetValue("LastUsedTimeStart") != 0 && k.GetValue("LastUsedTimeStop") is long && (long)k.GetValue("LastUsedTimeStop") == 0;
+    }
+
+    // ---- Descargas: el navegador usa un nombre provisional y lo cambia al acabar
+
+    FileSystemWatcher descargas; // guardado aquí para que .NET no lo recoja
+
+    void VigilarDescargas()
+    {
+        try
+        {
+            var carpeta = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}", null) as string
+                ?? Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Downloads");
+            descargas = new FileSystemWatcher(carpeta) { NotifyFilter = NotifyFilters.FileName };
+            descargas.Renamed += (o, e) =>
+            {
+                if (!EsProvisional(e.OldFullPath) || EsProvisional(e.FullPath)) return;
+                string ruta = e.FullPath;
+                win.Dispatcher.BeginInvoke(new Action(() => Avisar("descarga", "\uE896", Path.GetFileName(ruta), "Descargado", -1, null, 6, () => AbrirDescarga(ruta))));
+            };
+            descargas.EnableRaisingEvents = true;
+        }
+        catch (Exception) { } // la carpeta no existe o está en un disco que no está puesto: sin este aviso
+    }
+
+    static bool EsProvisional(string ruta) { return Regex.IsMatch(ruta, @"\.(crdownload|part|tmp|opdownload)$", RegexOptions.IgnoreCase); }
+
+    // Solo documentos, imágenes y similares se abren de un clic. Lo demás, como los programas, se enseña en su carpeta
+    static bool SeAbre(string ruta) { return Regex.IsMatch(ruta, @"\.(pdf|txt|csv|docx|xlsx|pptx|odt|png|jpe?g|gif|webp|mp3|mp4|zip)$", RegexOptions.IgnoreCase); }
+
+    static void AbrirDescarga(string ruta)
+    {
+        try
+        {
+            if (SeAbre(ruta) && File.Exists(ruta)) Process.Start(ruta);
+            else Process.Start("explorer.exe", "/select,\"" + ruta + "\"");
+        }
+        catch (System.ComponentModel.Win32Exception) { Process.Start("explorer.exe", "/select,\"" + ruta + "\""); } // no hay programa para abrirlo
+    }
+
+    // ---- USB. ponytail: solo los que Windows da como extraíbles; un disco duro externo sale como fijo y no se ve aquí
+
+    readonly HashSet<string> expulsando = new HashSet<string>();
+
+    IntPtr MensajeDiscos(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool hecho)
+    {
+        int que = msg == 0x219 ? w.ToInt32() : 0;
+        if ((que != 0x8000 && que != 0x8004) || l == IntPtr.Zero || Marshal.ReadInt32(l, 4) != 2) return IntPtr.Zero; // puesto, quitado; 2: es un volumen
+        int mascara = Marshal.ReadInt32(l, 12);
+        for (int i = 0; i < 26; i++)
+            if ((mascara >> i & 1) == 1) CambioUsb((char)('A' + i) + ":\\", que == 0x8000);
+        return IntPtr.Zero;
+    }
+
+    async void CambioUsb(string letra, bool puesto)
+    {
+        if (puesto)
+        {
+            var d = (await Task.Run(() => Usb())).FirstOrDefault(x => x.Letra == letra);
+            if (d != null) Avisar("usb", "\uE88E", d.Nombre, Equipo.Gigas(d.Libre) + " libres de " + Equipo.Gigas(d.Total), -1, null, 5, () => Process.Start("explorer.exe", letra));
+        }
+        else if (expulsando.Remove(letra)) Avisar("usb", "\uE88E", "Ya puedes quitar el USB", null, -1, null, 4);
+        if (vista == Vista.Equipo) PintarUsb();
+    }
+
+    class Extraible { public string Letra, Nombre; public long Libre, Total; }
+
+    static List<Extraible> Usb()
+    {
+        var lista = new List<Extraible>();
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable))
+            try { if (d.IsReady) lista.Add(new Extraible { Letra = d.Name, Nombre = (d.VolumeLabel == "" ? "USB" : d.VolumeLabel) + " (" + d.Name.Substring(0, 2) + ")", Libre = d.TotalFreeSpace, Total = d.TotalSize }); }
+            catch (IOException) { } // lo han quitado mientras se leía
+            catch (UnauthorizedAccessException) { } // cifrado sin abrir
+        return lista;
+    }
+
+    async void PintarUsb()
+    {
+        var todos = await Task.Run(() => Usb());
+        var filas = El<StackPanel>("Discos");
+        filas.Children.Clear();
+        foreach (var uno in todos)
+        {
+            var d = uno;
+            var fila = new DockPanel { Height = 28 };
+            var fuera = new Button { Style = (Style)win.FindResource("Texto"), Content = expulsando.Contains(d.Letra) ? "Expulsando" : "Expulsar", IsEnabled = !expulsando.Contains(d.Letra), FontSize = 12, Height = 22 };
+            fuera.Click += (o, e) => Expulsar(d.Letra);
+            DockPanel.SetDock(fuera, Dock.Right);
+            fila.Children.Add(fuera);
+            var libre = new TextBlock { Text = Equipo.Gigas(d.Libre) + " libres", FontSize = 12, Foreground = Gris, Margin = new Thickness(10, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(libre, Dock.Right);
+            fila.Children.Add(libre);
+            fila.Children.Add(new TextBlock { Text = d.Nombre, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            filas.Children.Add(fila);
+        }
+    }
+
+    // Lo mismo que "Expulsar" en el Explorador. Va en su propio hilo porque Windows tarda y ese hilo no se puede cerrar hasta que acabe
+    void Expulsar(string letra)
+    {
+        if (!expulsando.Add(letra)) return;
+        PintarUsb();
+        var hilo = new Thread(() =>
+        {
+            try
+            {
+                var tipo = Type.GetTypeFromProgID("Shell.Application");
+                PedirExpulsion(tipo, letra);
+                Thread.Sleep(6000);
+            }
+            catch (Exception) { } // ya no estaba
+            win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!expulsando.Remove(letra)) return; // se quitó bien
+                Avisar("usb", "\uE88E", "No se puede quitar todavía", "Algún programa lo está usando", -1, null, 4);
+                if (vista == Vista.Equipo) PintarUsb();
+            }));
+        }) { IsBackground = true };
+        hilo.SetApartmentState(ApartmentState.STA);
+        hilo.Start();
+    }
+
+    static void PedirExpulsion(Type tipo, string letra)
+    {
+        Func<object, string, object[], object> llamar = (o, que, con) => o.GetType().InvokeMember(que, System.Reflection.BindingFlags.InvokeMethod, null, o, con);
+        object equipo = llamar(Activator.CreateInstance(tipo), "NameSpace", new object[] { 17 }); // 17: Este equipo
+        llamar(llamar(equipo, "ParseName", new object[] { letra }), "InvokeVerb", new object[] { "Eject" });
+    }
+
+    // ---- No apagar la pantalla. Se quita sola, para no quedarse sin batería por un olvido
+
+    DateTime? encendidaHasta;
+
+    void DejarEncendida(bool si)
+    {
+        encendidaHasta = si ? DateTime.Now.AddHours(2) : (DateTime?)null;
+        SetThreadExecutionState(si ? 0x80000003 : 0x80000000); // pantalla y equipo. Vale mientras viva este hilo
+        PintarEncendida();
+    }
+
+    void PintarEncendida()
+    {
+        if (encendidaHasta != null && DateTime.Now > encendidaHasta) { DejarEncendida(false); return; }
+        var b = El<Button>("Encendida");
+        b.Content = encendidaHasta == null ? "No apagar la pantalla (2 horas)" : "Pantalla encendida, quedan " + Duracion((int)(encendidaHasta.Value - DateTime.Now).TotalSeconds + 59);
+        b.Background = encendidaHasta == null ? Apagado : Encendido;
+    }
+
+    // ---- Minutos de estudio: uno por día en HKCU\Software\Notch\Estudio
+
+    static void ApuntarEstudio(double minutos)
+    {
+        if (minutos < 1) return;
+        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Notch\Estudio"))
+        {
+            string hoy = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            k.SetValue(hoy, (int)(k.GetValue(hoy, 0) as int? ?? 0) + (int)minutos, RegistryValueKind.DWord);
+        }
+    }
+
+    void PintarEstudiado()
+    {
+        var dias = new Dictionary<string, int>();
+        using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Notch\Estudio"))
+            if (k != null) foreach (var n in k.GetValueNames()) dias[n] = k.GetValue(n) as int? ?? 0;
+        int hoy = Estudiado(dias, DateTime.Today, DateTime.Today), semana = Estudiado(dias, DateTime.Today.AddDays(-Hueco(DateTime.Today)), DateTime.Today);
+        Escribir("EstudioTotal", semana == 0 ? "" : "Hoy " + Duracion(hoy * 60) + ", esta semana " + Duracion(semana * 60));
+    }
+
+    static int Estudiado(Dictionary<string, int> dias, DateTime desde, DateTime hasta)
+    {
+        int suma = 0, n;
+        for (var d = desde; d <= hasta; d = d.AddDays(1)) if (dias.TryGetValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out n)) suma += n;
+        return suma;
+    }
+
+    // ---- Batería baja de los cascos por los que suena: una vez, hasta que se cargan
+
+    bool cascosAvisados;
+
+    async void LeerCascos()
+    {
+        try
+        {
+            string id = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default);
+            if (string.IsNullOrEmpty(id)) return;
+            var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
+            var suyas = (await Cargas()).Where(c => aparato.Name.Contains(c.Key)).ToList();
+            if (suyas.Count == 0) return;
+            int carga = suyas[0].Value;
+            if (carga > 30) cascosAvisados = false;
+            else if (carga <= 20 && !cascosAvisados) cascosAvisados = Avisar("cascos", "\uE7F6", suyas[0].Key, "Les queda poca batería", -1, carga + " %", 5);
+        }
+        catch (Exception) { } // se han desconectado mientras se leía
+    }
+
+    // ---- Bloq Mayús
+
+    bool? mayusculasAntes;
+
+    void LeerMayusculas()
+    {
+        bool si = (GetKeyState(0x14) & 1) == 1;
+        if (mayusculasAntes != null && si != mayusculasAntes) Avisar("mayusculas", "\uE8D2", "Mayúsculas", si ? "Activadas" : "Desactivadas", -1, null, 1.6);
+        mayusculasAntes = si;
+    }
+
+    // ---- El tiempo, de open-meteo.com. Solo si se ha puesto una ciudad: Notch.exe --ciudad "Madrid"
+
+    DateTime proximoTiempo, ultimoTiempo;
+
+    async void LeerTiempo()
+    {
+        proximoTiempo = DateTime.Now.AddMinutes(1);
+        string ciudad = Registry.GetValue(ClaveNotch, "Ciudad", null) as string, sitio = Registry.GetValue(ClaveNotch, "Sitio", null) as string;
+        if (string.IsNullOrEmpty(ciudad) || string.IsNullOrEmpty(sitio)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); return; }
+        try
+        {
+            var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1"));
+            var ahora = o.GetNamedObject("current");
+            var dia = o.GetNamedObject("daily");
+            Func<string, string> redondo = n => Math.Round(dia.GetNamedArray(n).GetNumberAt(0)).ToString("0", Es);
+            string grados = Math.Round(ahora.GetNamedNumber("temperature_2m")).ToString("0", Es) + "°";
+            Escribir("TiempoMini", grados);
+            Escribir("Tiempo", ciudad + ", " + grados + "\n" + Cielo((int)ahora.GetNamedNumber("weather_code")) + "\nDe " + redondo("temperature_2m_min") + "° a " + redondo("temperature_2m_max") + "°, lluvia " + redondo("precipitation_probability_max") + " %");
+            ultimoTiempo = DateTime.Now;
+            proximoTiempo = DateTime.Now.AddMinutes(30);
+        }
+        catch (Exception) // sin internet: se prueba al minuto, y si el dato es viejo se quita
+        {
+            if (DateTime.Now - ultimoTiempo > TimeSpan.FromHours(2)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); }
+        }
+    }
+
+    // Códigos de la Organización Meteorológica Mundial
+    static string Cielo(int c)
+    {
+        return c == 0 ? "Despejado" : c <= 2 ? "Algunas nubes" : c == 3 ? "Nublado" : c <= 48 ? "Niebla" : c <= 57 ? "Llovizna" : c <= 67 ? "Lluvia" : c <= 77 ? "Nieve" : c <= 82 ? "Chubascos" : c <= 86 ? "Nieve" : "Tormenta";
+    }
+
+    // Con un decimal (unos 10 km) basta: no hace falta mandar el sitio exacto. Vacío la quita
+    static int PonerCiudad(string nombre)
+    {
+        try
+        {
+            if (nombre.Trim() == "") { Registry.SetValue(ClaveNotch, "Ciudad", ""); return 0; }
+            string texto = Task.Run(() => web.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=" + Uri.EscapeDataString(nombre))).Result;
+            var c = JsonObject.Parse(texto).GetNamedArray("results").GetObjectAt(0);
+            Registry.SetValue(ClaveNotch, "Sitio", string.Format(CultureInfo.InvariantCulture, "latitude={0:0.0}&longitude={1:0.0}", c.GetNamedNumber("latitude"), c.GetNamedNumber("longitude")));
+            Registry.SetValue(ClaveNotch, "Ciudad", c.GetNamedString("name"));
+            return 0;
+        }
+        catch (Exception) { return 1; } // sin internet o no existe
+    }
+
+    static bool PruebaExtras()
+    {
+        var dias = new Dictionary<string, int> { { "2026-12-13", 10 }, { "2026-12-14", 25 }, { "2026-12-17", 50 } };
+        return Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
+            && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
+            && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
+            && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta";
+    }
+
+    [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle clave, bool todo, int que, IntPtr aviso, bool aparte);
+    [DllImport("user32.dll")] static extern short GetKeyState(int tecla);
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint estado);
+}
