@@ -102,7 +102,9 @@ partial class Notch
     Notch(string ver)
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Notch.xaml"))
-            win = (Window)XamlReader.Load(s);
+        using (var lee = new StreamReader(s))
+            win = (Window)XamlReader.Parse(Aero.Ajustar(lee.ReadToEnd()));
+        Aero.Vestir(win.Resources);
         musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); 
         caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
         titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista"); artistaMini = El<TextBlock>("ArtistaMini");
@@ -593,7 +595,7 @@ partial class Notch
         Process.Start(que);
     }
 
-    static readonly Brush Encendido = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF)), Apagado = new SolidColorBrush(Color.FromRgb(0x2A, 0x30, 0x38));
+    static readonly Brush Encendido = Aero.Pincel("Encendido", Color.FromRgb(0x0A, 0x84, 0xFF)), Apagado = Aero.Pincel("Apagado", Color.FromRgb(0x2A, 0x30, 0x38));
 
     async void LeerRed()
     {
@@ -937,7 +939,7 @@ partial class Notch
         }
     }
 
-    static readonly Brush Gris = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xA6));
+    static readonly Brush Gris = Aero.Pincel("Gris", Color.FromRgb(0xA6, 0xA6, 0xA6));
 
     void Desplegar(string cual)
     {
@@ -1090,7 +1092,7 @@ partial class Notch
         El<TextBlock>("Mes").Text = Mayuscula(mes.ToString("MMMM yyyy", Es));
         var dias = El<UniformGrid>("Dias");
         dias.Children.Clear();
-        var apagado = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
+        var apagado = Aero.Pincel("Gris", Color.FromRgb(0x8E, 0x8E, 0x93));
         foreach (char d in "LMXJVSD") dias.Children.Add(Casilla(d.ToString(), apagado, false));
         for (int i = Hueco(mes); i > 0; i--) dias.Children.Add(new Border());
         var ocupados = new HashSet<DateTime>(citas.Select(c => c.Inicio.Date));
@@ -1539,6 +1541,11 @@ class Pila : StackPanel
         cuerpo = new Grid { Width = ancho, Height = alto, Clip = forma, Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)) };
         cuerpo.Children.Add(Texto(0, alto));
         cuerpo.Children.Add(llena);
+        if (Aero.Puesto) cuerpo.Children.Add(new Border
+        {
+            Height = alto * 0.48, VerticalAlignment = VerticalAlignment.Top,
+            Background = new LinearGradientBrush(Color.FromArgb(0xB0, 255, 255, 255), Color.FromArgb(0x30, 255, 255, 255), 90)
+        });
         Children.Add(cuerpo);
         Children.Add(new Border
         {

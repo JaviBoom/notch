@@ -37,6 +37,7 @@ Y además:
 - Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
 - Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
 - Se adapta al tema claro y al oscuro.
+- Con el clic derecho se puede poner un estilo Frutiger Aero: cristal azul y verde, con brillo.
 
 Las capturas son de la interfaz de verdad, con datos inventados.
 

@@ -32,6 +32,9 @@ partial class Notch
         VigilarUso();
         PrepararMesa();
         PrepararGitHub();
+        var aero = El<MenuItem>("Aero");
+        aero.IsChecked = Aero.Puesto;
+        aero.Click += (o, e) => { Registry.SetValue(ClaveNotch, "Aero", aero.IsChecked ? 1 : 0); Reiniciar(); };
         var opcion = El<MenuItem>("LetraBarra");
         opcion.IsChecked = letraBarra;
         opcion.Click += (o, e) => { letraBarra = opcion.IsChecked; Registry.SetValue(ClaveNotch, "LetraBarra", letraBarra ? 1 : 0); };

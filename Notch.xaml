@@ -6,6 +6,11 @@
   <Window.Resources>
     <SolidColorBrush x:Key="Tinta" Color="White"/>
     <SolidColorBrush x:Key="TintaSuave" Color="#C0C0C0"/>
+    <!-- El estilo Aero cambia estos: ver Aero.cs -->
+    <SolidColorBrush x:Key="PanelFondo" Color="#15191E"/>
+    <SolidColorBrush x:Key="PanelBorde" Color="#343A41"/>
+    <SolidColorBrush x:Key="IslaFondo" Color="#0D1013"/>
+    <SolidColorBrush x:Key="Apagado" Color="#2A3038"/>
     <Style TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
       <Setter Property="Foreground" Value="White"/>
@@ -55,8 +60,8 @@
     </Style>
     <Style x:Key="Panel" TargetType="Border">
       <Setter Property="CornerRadius" Value="16"/>
-      <Setter Property="Background" Value="#15191E"/>
-      <Setter Property="BorderBrush" Value="#343A41"/>
+      <Setter Property="Background" Value="{DynamicResource PanelFondo}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorde}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Margin" Value="0,0,4,56"/>
       <Setter Property="Opacity" Value="0"/>
@@ -158,7 +163,7 @@
     </Border>
 
     <!-- Sale un momento en el sitio de la música cuando pasa algo -->
-    <Border x:Name="Isla" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#0D1013" CornerRadius="14" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
+    <Border x:Name="Isla" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource IslaFondo}" CornerRadius="14" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
       <StackPanel x:Name="IslaDentro" Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,14,0">
         <Border x:Name="IslaImagen" Width="26" Height="26" CornerRadius="5" VerticalAlignment="Center"/>
         <TextBlock x:Name="IslaIcono" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Margin="2,0" VerticalAlignment="Center"/>
@@ -179,6 +184,7 @@
           <MenuItem x:Name="Iconos" Header="Iconos propios a la izquierda" IsCheckable="True"/>
           <MenuItem x:Name="Mesa" Header="Portapapeles, archivos y notas" IsCheckable="True"/>
           <MenuItem x:Name="LetraBarra" Header="Letra de la canción en la barra" IsCheckable="True"/>
+          <MenuItem x:Name="Aero" Header="Estilo Frutiger Aero" IsCheckable="True"/>
           <MenuItem x:Name="GitHub" Header="Avisar de lo que subo a GitHub (con gh)" IsCheckable="True"/>
           <MenuItem x:Name="Calendario" Header="Mi calendario (copia antes el enlace iCal)" IsCheckable="True"/>
           <MenuItem x:Name="Inicio" Header="Abrir al encender el PC" IsCheckable="True"/>
@@ -345,7 +351,7 @@
         </Grid>
         <StackPanel x:Name="Citas" Margin="20,0,16,12" Visibility="Collapsed"/>
         <DockPanel Margin="20,0,16,14">
-          <Button x:Name="Estudiar" DockPanel.Dock="Right" Style="{StaticResource Fila}" Background="#2A3038"/>
+          <Button x:Name="Estudiar" DockPanel.Dock="Right" Style="{StaticResource Fila}" Background="{DynamicResource Apagado}"/>
           <StackPanel x:Name="SemanaEstudio" DockPanel.Dock="Right" Orientation="Horizontal" Height="26" Margin="10,0,14,0" Visibility="Collapsed"/>
           <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="Estudio" FontSize="13" ToolTip="Pulsa para cambiar entre 25 y 50 minutos"/>
@@ -368,7 +374,7 @@
     <Border x:Name="PanelMesa" Style="{StaticResource Panel}" Width="340">
       <StackPanel Margin="16,12,12,14">
         <Grid Margin="0,2,4,8">
-          <Border Background="#22282F" CornerRadius="8"/>
+          <Border Background="{DynamicResource Apagado}" CornerRadius="8"/>
           <TextBlock x:Name="ApuntarAyuda" Text="Nota, o «en 20 min sacar la pizza»" FontSize="12" Foreground="#A6A6A6" Margin="11,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
           <TextBox x:Name="Apuntar" MaxLength="200" FontSize="12" Background="#01FFFFFF" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="7,7" AutomationProperties.Name="Apuntar una nota o un recordatorio"/>
         </Grid>
