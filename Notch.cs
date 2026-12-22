@@ -103,8 +103,7 @@ partial class Notch
     Notch(string ver)
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Notch.xaml"))
-        using (var lee = new StreamReader(s))
-            win = (Window)XamlReader.Parse(Aero.Ajustar(lee.ReadToEnd()));
+            win = (Window)XamlReader.Load(s);
         Aero.Vestir(win.Resources);
         musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); 
         caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
@@ -182,7 +181,7 @@ partial class Notch
         El<Button>("Repetir").Click += (o, e) => Orden(s => s.TryChangeAutoRepeatModeAsync(OtraRepeticion(s.GetPlaybackInfo().AutoRepeatMode ?? Repeticion.None)).Esperar());
         El<Button>("Avisar80").Click += (o, e) => { avisar80 = !avisar80; Registry.SetValue(ClaveNotch, "Avisar80", avisar80 ? 1 : 0); LeerEnergia(); };
         El<Button>("Ahorrar").Click += (o, e) => { Energia.AhorrarSiempre(!Energia.AhorraSiempre()); LeerEnergia(); };
-        El<Button>("Microfono").Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }, 1); LeerMicrofono(); };
+        El<Button>("Microfono").Click += (o, e) => CambiarMicrofono();
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
         El<Button>("Estudiar").Click += (o, e) => { if (finEstudio != null && !descansando) ApuntarEstudio((Estudio - (finEstudio.Value - DateTime.Now)).TotalMinutes); PintarEstudiado(); finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
@@ -987,7 +986,7 @@ partial class Notch
         }
     }
 
-    static readonly Brush Gris = Aero.Pincel("Gris", Color.FromRgb(0xA6, 0xA6, 0xA6));
+    static readonly Brush Gris = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xA6));
 
     void Desplegar(string cual)
     {
@@ -1140,7 +1139,7 @@ partial class Notch
         El<TextBlock>("Mes").Text = Mayuscula(mes.ToString("MMMM yyyy", Es));
         var dias = El<UniformGrid>("Dias");
         dias.Children.Clear();
-        var apagado = Aero.Pincel("Gris", Color.FromRgb(0x8E, 0x8E, 0x93));
+        var apagado = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
         foreach (char d in "LMXJVSD") dias.Children.Add(Casilla(d.ToString(), apagado, false));
         for (int i = Hueco(mes); i > 0; i--) dias.Children.Add(new Border());
         var ocupados = new HashSet<DateTime>(citas.Select(c => c.Inicio.Date));
@@ -1417,7 +1416,7 @@ partial class Notch
 
     void PonerCaratula(ImageSource img)
     {
-        Brush fondo = img == null ? Aero.Pincel("Orbe", Color.FromRgb(0x2A, 0x2A, 0x2A)) : new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+        Brush fondo = img == null ? (Brush)new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)) : new ImageBrush(img) { Stretch = Stretch.UniformToFill };
         caratula.Background = caratulaMini.Background = fondo;
         if (islaQue == "cancion") El<Border>("IslaImagen").Background = fondo;
         color = img == null ? Brushes.White : new SolidColorBrush(Destacado((BitmapSource)img));
@@ -1611,7 +1610,7 @@ class Pila : StackPanel
         if (Aero.Puesto) cuerpo.Children.Add(new Border
         {
             Height = alto * 0.48, VerticalAlignment = VerticalAlignment.Top,
-            Background = new LinearGradientBrush(Color.FromArgb(0xB0, 255, 255, 255), Color.FromArgb(0x30, 255, 255, 255), 90)
+            Background = new LinearGradientBrush(Color.FromArgb(0x58, 255, 255, 255), Color.FromArgb(0x18, 255, 255, 255), 90)
         });
         Children.Add(cuerpo);
         Children.Add(new Border

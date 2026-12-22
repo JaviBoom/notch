@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.Win32;
 
-// Estilo Frutiger Aero: cristal azul y verde agua con brillo. Todo son degradados fijos, así que no gasta más que el normal
+// Estilo Frutiger Aero: iconos con detalle y un brillo suave sobre el negro. Todo son degradados fijos, así que no gasta más que el normal
 static class Aero
 {
     public static readonly bool Puesto = (int)(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Notch", "Aero", 0) ?? 0) == 1;
@@ -21,9 +21,6 @@ static class Aero
     }
 
     public static Brush Pincel(string cual, Color normal) { return Puesto ? (Brush)pinceles[cual] : new SolidColorBrush(normal); }
-
-    // Los grises y el rojo del estilo normal no se leen sobre el cristal
-    public static string Ajustar(string xaml) { return !Puesto ? xaml : xaml.Replace("#A6A6A6", "#CFE3EC").Replace("#8A8A8A", "#B4D0DC").Replace("#6E6E73", "#9DBCCB").Replace("#3A3A3A", "#38FFFFFF").Replace("Foreground=\"#FF453A\"", "Foreground=\"#FF9A8C\""); }
 
     public static void Vestir(ResourceDictionary recursos)
     {

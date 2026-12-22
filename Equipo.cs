@@ -149,7 +149,7 @@ class Anillos : FrameworkElement
     double[] valores;
 
     Pen reflejo;
-    Pen Reflejo { get { return reflejo ?? (reflejo = new Pen(new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255)), grosor * 0.28) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }); } }
+    Pen Reflejo { get { return reflejo ?? (reflejo = new Pen(new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), grosor * 0.28) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }); } }
 
     // paso: cuánto tiene que cambiar un valor para volver a pintar
     public Anillos(double lado, double grosor, double paso, params Color[] colores)

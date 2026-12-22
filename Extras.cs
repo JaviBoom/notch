@@ -35,6 +35,14 @@ partial class Notch
         var aero = El<MenuItem>("Aero");
         aero.IsChecked = Aero.Puesto;
         aero.Click += (o, e) => { Registry.SetValue(ClaveNotch, "Aero", aero.IsChecked ? 1 : 0); Reiniciar(); };
+        var atajo = El<MenuItem>("Atajo");
+        atajo.IsChecked = (int)(Registry.GetValue(ClaveNotch, "AtajoMicro", 0) ?? 0) == 1 && PonerAtajo(true);
+        atajo.Click += (o, e) =>
+        {
+            if (!PonerAtajo(atajo.IsChecked)) { atajo.IsChecked = false; Avisar("micro", "\uE720", "No se puede usar el atajo", "Ctrl+Alt+M ya es de otro programa", -1, null, 5); }
+            Registry.SetValue(ClaveNotch, "AtajoMicro", atajo.IsChecked ? 1 : 0);
+        };
+        HwndSource.FromHwnd(ventana).AddHook(MensajeAtajo);
         var opcion = El<MenuItem>("LetraBarra");
         opcion.IsChecked = letraBarra;
         opcion.Click += (o, e) => { letraBarra = opcion.IsChecked; Registry.SetValue(ClaveNotch, "LetraBarra", letraBarra ? 1 : 0); };
@@ -71,6 +79,28 @@ partial class Notch
                     win.Dispatcher.BeginInvoke(new Action(LeerUso));
                 }
         }) { IsBackground = true }.Start();
+    }
+
+    bool PonerAtajo(bool si) { return si ? RegisterHotKey(ventana, 1, 0x4003, 0x4D) : UnregisterHotKey(ventana, 1); } // Ctrl+Alt+M, sin repetirse al dejarlo pulsado
+
+    IntPtr MensajeAtajo(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool hecho)
+    {
+        if (msg != 0x0312 || w.ToInt32() != 1) return IntPtr.Zero;
+        hecho = true;
+        bool? mudo = CambiarMicrofono();
+        if (mudo == null) Avisar("micro", "\uE720", "No hay micrófono", null, -1, null, 2.8);
+        // A pantalla completa no hay aviso: grave es silenciado y agudo, activado
+        else if (!Avisar("micro", mudo.Value ? "\uEC54" : "\uE720", "Micrófono", mudo.Value ? "Silenciado" : "Activado", -1, null, 1.8)) Task.Run(() => Console.Beep(mudo.Value ? 330 : 660, 120));
+        return IntPtr.Zero;
+    }
+
+    // Devuelve si queda silenciado, o null si no hay micrófono
+    bool? CambiarMicrofono()
+    {
+        bool? queda = null;
+        Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); queda = !m; }, 1);
+        LeerMicrofono();
+        return queda;
     }
 
     async void LeerUso()
@@ -621,5 +651,7 @@ partial class Notch
 
     [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle clave, bool todo, int que, IntPtr aviso, bool aparte);
     [DllImport("user32.dll")] static extern short GetKeyState(int tecla);
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, int con, int tecla);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint estado);
 }
