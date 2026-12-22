@@ -148,6 +148,9 @@ class Anillos : FrameworkElement
     readonly Pen[] fondos, trazos;
     double[] valores;
 
+    Pen reflejo;
+    Pen Reflejo { get { return reflejo ?? (reflejo = new Pen(new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255)), grosor * 0.28) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }); } }
+
     // paso: cuánto tiene que cambiar un valor para volver a pintar
     public Anillos(double lado, double grosor, double paso, params Color[] colores)
     {
@@ -195,6 +198,7 @@ class Anillos : FrameworkElement
                 g.ArcTo(Punto(centro, radio, parte), new Size(radio, radio), 0, parte > 0.5, SweepDirection.Clockwise, true, false);
             }
             d.DrawGeometry(null, trazos[i], arco);
+            if (Aero.Puesto) d.DrawGeometry(null, Reflejo, arco);
         }
     }
 }

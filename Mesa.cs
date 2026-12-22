@@ -68,6 +68,7 @@ partial class Notch
 
         El<Button>("VaciarPapeles").Click += (o, e) => { copiados.Clear(); PintarMesa(); };
         El<Button>("VaciarArchivos").Click += (o, e) => { dejados.Clear(); GuardarLineas("archivos.txt", dejados); PintarMesa(); };
+        El<Button>("ColorPantalla").Click += (o, e) => { Poner(Vista.Nada); ElegirColor(); };
         El<Button>("TextoPantalla").Click += (o, e) => { leerTextoHasta = DateTime.Now.AddMinutes(1); Poner(Vista.Nada); AbrirWindows("ms-screenclip:"); };
 
         // Nuestras ventanas no cogen el teclado: solo mientras se escribe, y luego se devuelve a la que lo tenía
@@ -124,6 +125,34 @@ partial class Notch
         }
         return IntPtr.Zero;
     }
+
+    // Una ventana que casi no se ve encima de todo, para que el clic no le llegue a lo que hay debajo
+    static void ElegirColor()
+    {
+        var capa = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Topmost = true, ShowInTaskbar = false, Cursor = Cursors.Cross,
+            Left = SystemParameters.VirtualScreenLeft, Top = SystemParameters.VirtualScreenTop, Width = SystemParameters.VirtualScreenWidth, Height = SystemParameters.VirtualScreenHeight
+        };
+        capa.KeyDown += (o, e) => { if (e.Key == Key.Escape) capa.Close(); };
+        capa.MouseRightButtonUp += (o, e) => capa.Close();
+        capa.MouseLeftButtonUp += (o, e) =>
+        {
+            Win32.Punto p;
+            bool hay = Win32.GetCursorPos(out p);
+            capa.Close();
+            if (hay) EnSta(() =>
+            {
+                Thread.Sleep(80); // a que la capa se haya quitado de la pantalla
+                var c = Win32.Pixel(p);
+                if (c != null) Clipboard.SetText(Hex(c.Value)); // el aviso de «Copiado» sale solo
+            });
+        };
+        capa.Show();
+        capa.Activate();
+    }
+
+    static string Hex(Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
 
     // El portapapeles puede hacer esperar al programa que copió: nunca en el hilo que pinta
     static void EnSta(Action que)
@@ -372,6 +401,7 @@ partial class Notch
     {
         var a = new DateTime(2026, 12, 22, 17, 0, 0);
         var p = Apuntada("en 20 min, sacar la pizza", a);
+        if (Hex(Color.FromRgb(10, 132, 255)) != "#0A84FF") return false;
         var lista = new List<Copiado>();
         foreach (var t in new[] { "a", "b", "a" }) Guardar(lista, new Copiado { Texto = t });
         for (byte i = 0; i < 6; i++) Guardar(lista, new Copiado { Imagen = new[] { i } });

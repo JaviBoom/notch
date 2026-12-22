@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -31,6 +31,7 @@ using Windows.Media.Control;
 using Windows.Media.Devices;
 using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
+using Repeticion = Windows.Media.MediaPlaybackAutoRepeatMode;
 using Estado = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
@@ -122,6 +123,10 @@ partial class Notch
             zonas[v].MouseLeftButtonUp += (o, e) => encimaDesde = DateTime.MinValue; // con un clic sale sin esperar
         }
         isla = El<Border>("Isla");
+        foreach (var i in new[] { "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), 19, false);
+        foreach (var i in new[] { "IconoMesa", "Campana" }) Aero.Ilustrar(El<TextBlock>(i), 22, false);
+        El<Border>("Avisos").Background = Aero.Pincel("OrbeRojo", Pila.Rojo);
+        Aero.Ilustrar(El<TextBlock>("IslaIcono"), 26, true);
         zonas[Vista.Bateria].Child = pila;
         zonas[Vista.Equipo].Child = anillos;
         El<Border>("AnillosGrandes").Child = anillosGrandes;
@@ -173,13 +178,16 @@ partial class Notch
         El<Button>("Mezclador").Click += (o, e) => AbrirWindows("ms-settings:apps-volume");
         El<Button>("NoMolestar").Click += (o, e) => AbrirWindows("ms-settings:notifications");
         foreach (var m in Energia.Modos) { var modo = m; El<Button>(modo.Key).Click += (o, e) => { Energia.PonerModo(modo.Value); LeerEnergia(); }; }
+        El<Button>("Aleatorio").Click += (o, e) => Orden(s => s.TryChangeShuffleActiveAsync(s.GetPlaybackInfo().IsShuffleActive != true).Esperar());
+        El<Button>("Repetir").Click += (o, e) => Orden(s => s.TryChangeAutoRepeatModeAsync(OtraRepeticion(s.GetPlaybackInfo().AutoRepeatMode ?? Repeticion.None)).Esperar());
+        El<Button>("Avisar80").Click += (o, e) => { avisar80 = !avisar80; Registry.SetValue(ClaveNotch, "Avisar80", avisar80 ? 1 : 0); LeerEnergia(); };
         El<Button>("Ahorrar").Click += (o, e) => { Energia.AhorrarSiempre(!Energia.AhorraSiempre()); LeerEnergia(); };
         El<Button>("Microfono").Click += (o, e) => { Audio.Usar(v => { bool m; v.GetMute(out m); v.SetMute(!m, Guid.Empty); }, 1); LeerMicrofono(); };
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
         El<Button>("Estudiar").Click += (o, e) => { if (finEstudio != null && !descansando) ApuntarEstudio((Estudio - (finEstudio.Value - DateTime.Now)).TotalMinutes); PintarEstudiado(); finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
         // En marcha no se cambia: lo que se apunta como estudiado sale de esos minutos
-        El<TextBlock>("Estudio").MouseLeftButtonUp += (o, e) => { if (finEstudio != null) return; largo = !largo; Registry.SetValue(ClaveNotch, "EstudioLargo", largo ? 1 : 0); LeerReloj(); };
+        El<TextBlock>("Estudio").MouseLeftButtonUp += (o, e) => { if (finEstudio != null) return; tramo = (tramo + 1) % 3; Registry.SetValue(ClaveNotch, "EstudioLargo", tramo); LeerReloj(); };
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
@@ -534,7 +542,7 @@ partial class Notch
         if (v == Vista.Equipo) { PintarUsb(); cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
         if (v == Vista.Red) { LeerRed(); EmpezarVelocidad(); }
         if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); LeerAplicaciones(); }
-        if (v == Vista.Bateria) LeerEnergia();
+        if (v == Vista.Bateria) { LeerEnergia(); LeerSalud(); }
         if (v == Vista.Musica) BuscarLetra();
         if (v == Vista.Mesa) PintarMesa();
         if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
@@ -629,11 +637,43 @@ partial class Notch
         LeerRed();
     }
 
+    bool saludLeida;
+
+    // Cambia en meses: basta una vez. La capacidad de fábrica solo la da bien el informe de powercfg
+    async void LeerSalud()
+    {
+        if (saludLeida) return;
+        saludLeida = true;
+        try { Escribir("SaludBateria", await Task.Run(() => Salud(InformeBateria()))); }
+        catch (Exception) { } // sin informe no sale nada
+    }
+
+    static string InformeBateria()
+    {
+        string ruta = Path.GetTempFileName();
+        try
+        {
+            using (var p = Process.Start(new ProcessStartInfo("powercfg", "/batteryreport /xml /output \"" + ruta + "\"") { UseShellExecute = false, CreateNoWindow = true }))
+                if (!p.WaitForExit(20000)) { p.Kill(); p.WaitForExit(); }
+            return File.ReadAllText(ruta);
+        }
+        finally { File.Delete(ruta); } // lleva el nombre del PC y cómo se ha usado
+    }
+
+    static string Salud(string informe)
+    {
+        Func<string, double> dato = n => { var m = System.Text.RegularExpressions.Regex.Match(informe, "<" + n + ">(\\d+)</"); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0; };
+        double nueva = dato("DesignCapacity"), ahora = dato("FullChargeCapacity"), ciclos = dato("CycleCount");
+        if (nueva == 0 || ahora == 0) return "";
+        return "Salud " + Math.Min(100, Math.Round(ahora * 100 / nueva)) + " %" + (ciclos > 0 ? ", " + ciclos + " ciclos" : "");
+    }
+
     void LeerEnergia()
     {
         var modo = Energia.Modo();
         Ver("FilaModo", modo != null);
         foreach (var m in Energia.Modos) El<Button>(m.Key).Background = m.Value == modo ? Encendido : Apagado;
+        El<Button>("Avisar80").Background = avisar80 ? Encendido : Apagado;
         El<Button>("Ahorrar").Background = Energia.AhorraSiempre() ? Encendido : Apagado;
     }
 
@@ -742,6 +782,8 @@ partial class Notch
 
     static void PonerVolumen(double v) { Audio.Usar(a => a.SetMasterVolumeLevelScalar((float)(Math.Max(0, Math.Min(100, v)) / 100), Guid.Empty)); }
 
+    bool avisado80, avisar80 = (int)(Registry.GetValue(ClaveNotch, "Avisar80", 0) ?? 0) == 1;
+
     void LeerReloj()
     {
         var ahora = DateTime.Now;
@@ -769,6 +811,8 @@ partial class Notch
             bool corriente = e.Corriente == 1, carga = corriente && (e.Bateria & 8) != 0 && e.Porcentaje < 100; // Windows la para cerca del 100 % o si hay un límite puesto
             if (tic > 20 && antes != enchufado) // en los primeros segundos no ha cambiado nada: es que se acaba de leer
                 Avisar("cargador", corriente ? "\uE945" : "\uE83F", carga ? "Cargando" : corriente ? "Enchufado" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
+            if (!carga || e.Porcentaje < 80) avisado80 = false;
+            else if (avisar80 && !avisado80) avisado80 = Avisar("carga80", "\uE83F", "Ya está al 80 %", "Puedes desenchufarlo", -1, null, 8);
             pila.Pintar(e.Porcentaje, corriente, ahorro, carga && animar); // llena, se para
             pilaGrande.Pintar(e.Porcentaje, corriente, ahorro, carga && animar && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
@@ -777,9 +821,11 @@ partial class Notch
         }
     }
 
-    bool largo = (int)(Registry.GetValue(ClaveNotch, "EstudioLargo", 0) ?? 0) == 1; // 50 y 10 en vez de 25 y 5
-    TimeSpan Estudio { get { return TimeSpan.FromMinutes(largo ? 50 : 25); } }
-    TimeSpan Descanso { get { return TimeSpan.FromMinutes(largo ? 10 : 5); } }
+    // 0: 25 y 5 minutos. 1: 50 y 10. 2: cronómetro, que por dentro es un tramo de 12 horas contado al revés
+    // ponytail: si el PC se suspende con el cronómetro en marcha, ese rato también cuenta
+    int tramo = (int)(Registry.GetValue(ClaveNotch, "EstudioLargo", 0) ?? 0);
+    TimeSpan Estudio { get { return TimeSpan.FromMinutes(tramo == 2 ? 720 : tramo == 1 ? 50 : 25); } }
+    TimeSpan Descanso { get { return TimeSpan.FromMinutes(tramo == 1 ? 10 : 5); } }
     DateTime? finEstudio; // null si está parado
     bool descansando, avisarEstudio;
 
@@ -802,10 +848,12 @@ partial class Notch
         if (avisarEstudio && (finEstudio == null || Avisar("estudio", "\uE916", descansando ? "A descansar" : "A estudiar", (descansando ? Descanso : Estudio).Minutes + " minutos", -1, null, 6))) avisarEstudio = false;
         var mini = El<TextBlock>("FechaMini");
         bool va = finEstudio != null;
-        string queda = va ? Tiempo(Math.Ceiling((finEstudio.Value - ahora).TotalSeconds)) : "";
+        bool crono = tramo == 2 && !descansando;
+        double segundos = va ? Math.Ceiling((finEstudio.Value - ahora).TotalSeconds) : 0;
+        string queda = va ? Tiempo(crono ? Estudio.TotalSeconds - segundos : segundos) : "";
         mini.Text = va ? queda : ahora.ToString("ddd d MMM", Es).Replace(".", "");
         mini.Foreground = !va ? Tono.Suave : descansando ? Pila.Cargando : Tono.Tinta; // solo la cuenta: con más texto no cabe el wifi
-        El<TextBlock>("Estudio").Text = !va ? Estudio.Minutes + " min y " + Descanso.Minutes + " de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
+        El<TextBlock>("Estudio").Text = crono ? (va ? "Estudiando, llevas " + queda : "Cronómetro") : !va ? Estudio.Minutes + " min y " + Descanso.Minutes + " de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
         El<Button>("Estudiar").Content = va ? "Parar" : "Empezar";
     }
 
@@ -1128,6 +1176,24 @@ partial class Notch
         try { await accion(sesion); } catch (Exception) { } // el reproductor se acaba de cerrar: LeerMusica lo detecta
     }
 
+    static readonly Brush ColorPuesto = new SolidColorBrush(Color.FromRgb(0x64, 0xD2, 0xFF));
+
+    // Solo salen si el reproductor los deja cambiar. En los vídeos largos ese sitio es de los saltos
+    void PintarModos(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackInfo info)
+    {
+        var repite = info.AutoRepeatMode ?? Repeticion.None;
+        bool largo = El<Button>("Atras").Visibility == Visibility.Visible;
+        Ver("Aleatorio", !largo && info.Controls.IsShuffleEnabled);
+        Ver("Repetir", !largo && info.Controls.IsRepeatEnabled);
+        El<Button>("Aleatorio").Foreground = info.IsShuffleActive == true ? ColorPuesto : Brushes.White;
+        var b = El<Button>("Repetir");
+        b.Foreground = repite == Repeticion.None ? Brushes.White : ColorPuesto;
+        b.Content = repite == Repeticion.Track ? "\uE8ED" : "\uE8EE";
+        b.ToolTip = repite == Repeticion.Track ? "Se repite esta" : repite == Repeticion.List ? "Se repite la lista" : "Repetir";
+    }
+
+    static Repeticion OtraRepeticion(Repeticion r) { return r == Repeticion.None ? Repeticion.List : r == Repeticion.List ? Repeticion.Track : Repeticion.None; }
+
     // Entre canción y canción el navegador desaparece un par de segundos: no hay que tomarlo como que se acabó la música
     void SinMusica()
     {
@@ -1180,6 +1246,7 @@ partial class Notch
             El<Button>("AnteriorMini").IsEnabled = anterior.IsEnabled = info.Controls.IsPreviousEnabled;
             El<Button>("SiguienteMini").IsEnabled = siguiente.IsEnabled = info.Controls.IsNextEnabled;
             progreso.IsHitTestVisible = info.Controls.IsPlaybackPositionEnabled;
+            PintarModos(info);
             caratulaMini.Opacity = tituloMini.Opacity = sonando ? 1 : 0.5;
 
             var t = sesion.GetTimelineProperties();
@@ -1350,7 +1417,7 @@ partial class Notch
 
     void PonerCaratula(ImageSource img)
     {
-        Brush fondo = img == null ? (Brush)new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)) : new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+        Brush fondo = img == null ? Aero.Pincel("Orbe", Color.FromRgb(0x2A, 0x2A, 0x2A)) : new ImageBrush(img) { Stretch = Stretch.UniformToFill };
         caratula.Background = caratulaMini.Background = fondo;
         if (islaQue == "cancion") El<Border>("IslaImagen").Background = fondo;
         color = img == null ? Brushes.White : new SolidColorBrush(Destacado((BitmapSource)img));
@@ -1777,6 +1844,14 @@ static class Win32
         return (SHAppBarMessage(4, ref d).ToInt64() & 1) != 0;
     }
 
+    public static Color? Pixel(Punto p)
+    {
+        var pantalla = GetDC(IntPtr.Zero);
+        uint c = (uint)GetPixel(pantalla, p.X, p.Y);
+        ReleaseDC(IntPtr.Zero, pantalla);
+        return c == 0xFFFFFFFF ? (Color?)null : Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16));
+    }
+
     // null si Windows no deja mirar, como con la sesión bloqueada. De una sola copia: preguntar a la pantalla píxel a píxel espera un fotograma por cada uno
     public static List<Color> Colores(int y, IEnumerable<int> xs)
     {
@@ -1926,23 +2001,40 @@ static class Audio
             Marshal.ReleaseComObject(escuchado);
             escuchado = null;
         }
+        Soltar(); // el medidor también es de la salida de antes
         oyente = new OyenteVolumen { AlCambiar = alCambiar };
         Usar(v =>
         {
             v.RegisterControlChangeNotify(oyente);
-            // Abrir suelta lo suyo al acabar: se coge otra referencia para que siga vivo
-            var p = Marshal.GetIUnknownForObject(v);
-            escuchado = (IAudioEndpointVolume)Marshal.GetObjectForIUnknown(p);
-            Marshal.Release(p);
+            escuchado = Conservar(v);
         });
     }
 
-    // Lo fuerte que suena ahora mismo, de 0 a 1
+    // Abrir suelta lo suyo al acabar: se coge otra referencia para que siga vivo
+    static T Conservar<T>(T v)
+    {
+        var p = Marshal.GetIUnknownForObject(v);
+        try { return (T)Marshal.GetObjectForIUnknown(p); }
+        finally { Marshal.Release(p); }
+    }
+
+    static IAudioMeterInformation medidor;
+
+    // Lo fuerte que suena ahora mismo, de 0 a 1. Se pregunta diez veces por segundo y abrirlo cuesta casi 2 ms: se queda abierto hasta que cambia la salida
     public static double Nivel()
     {
         float n = 0;
-        Abrir<IAudioMeterInformation>(m => m.GetPeakValue(out n));
+        if (medidor == null) Abrir<IAudioMeterInformation>(m => medidor = Conservar(m));
+        if (medidor == null) return 0;
+        try { medidor.GetPeakValue(out n); }
+        catch (COMException) { Soltar(); } // se ha desconectado
         return n;
+    }
+
+    static void Soltar()
+    {
+        if (medidor != null) Marshal.ReleaseComObject(medidor);
+        medidor = null;
     }
 
     // flujo: 0 es lo que suena, 1 el micrófono

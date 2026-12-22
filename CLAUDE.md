@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (22 dic 2026, v0.18.0)
+## Estado (22 dic 2026, v0.19.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -19,9 +19,14 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Pulsar una notificación trae la ventana de su programa, o lo abre, y la borra. No puede ir al chat concreto: Windows no lo permite desde otro programa.
 - Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada. Solo se pregunta si hay artista y dura entre 30 s y 12 min, para no mandar fuera los títulos de cualquier vídeo.
 - Batería de los cascos: la da Windows en el aparato "Hands-Free" (`ClaveCarga`). Se lee al abrir el panel de sonido o al cambiar de salida.
-- Estilo Frutiger Aero (rama `aero`, 22 dic, idea de Javier): opción del clic derecho, apagada de serie (`HKCU\Software\Notch\Aero`). Todo en `Aero.cs`: pinceles que sustituyen a los de `Notch.xaml`. Solo degradados fijos, para no gastar más. Al cambiarlo se reinicia la barra.
+- v0.19.0 (22 dic): iconos con detalle en el estilo Aero y la previsión de la semana en el panel del calendario (misma petición a Open-Meteo de antes, con 7 días). Los dibujos son vectores en `Aero.xaml`; la clave es la letra de Segoe Fluent Icons o el botón de Windows al que sustituyen. Los del tiempo salen en los dos estilos. También aleatorio y repetir en el panel de música (solo si el reproductor los permite; probados con uno de prueba) y «Avisar al llegar al 80 %» en el de batería, apagado de serie (`Avisar80`). En la Mesa, copiar un color de la pantalla (`ElegirColor`): una ventana casi invisible recoge el clic y se quita antes de mirar el píxel; probado que da el color exacto y que el clic no pasa abajo.
+- El medidor de sonido se queda abierto hasta que cambia la salida: abrirlo cada vez costaba 1,7 ms, diez veces por segundo; ahora 0,05.
+- Estilo Frutiger Aero (v0.18.0, 22 dic, idea de Javier): opción del clic derecho, apagada de serie (`HKCU\Software\Notch\Aero`). En `Aero.cs` y `Aero.xaml`: pinceles que sustituyen a los de `Notch.xaml`. Solo degradados fijos, para no gastar más. Al cambiarlo se reinicia la barra.
 - Auditoría del 22 dic (v0.17.1): `Win32.Colores` tarda un fotograma en contestar, así que siempre en otro hilo (paraba la interfaz unos 30 ms cada 5 s y 15 al cambiar de ventana). Enchufado, sin música: de 1,64 a 1,17 % de un núcleo. Las notificaciones solo se leen enteras si cambian. Un recordatorio no lo tapa otro aviso.
 - Letra en la barra (v0.17.0): apagada de serie, porque entonces se pregunta por cada canción. Ancho fijo mientras hay letra. Probada con una canción de verdad el 22 dic: el título arriba y el verso debajo, en el sitio del artista (así lo quiere Javier), y nada se mueve. En el portátil está encendida.
+- Salud de la batería (v0.19.0): `powercfg /batteryreport`, una vez, al abrir su panel; el informe se borra enseguida. WMI no da la capacidad de fábrica en el portátil.
+- Cronómetro (v0.19.0): tercera opción del temporizador, al pulsar su texto. Por dentro es un tramo de 12 horas contado al revés, así que apunta los minutos igual. Si el PC se suspende, ese rato cuenta.
+- En la barra no cabe nada más junto a la hora: un dibujo del tiempo ahí se comía el icono de la red.
 - Temporizador: en la tira solo cabe la cuenta atrás, sin texto. Se pierde si se cierra Notch, pero no si se reinicia solo. A pantalla completa suena y el aviso sale al volver.
 - Gasto (15 dic, de un núcleo): sin cable y con música, 1,4-2 % en reposo, con picos del 6-9 % al cambiar mucho de ventana; con cable y música, 2-4 %. El 0,2 % que ponía aquí no se ha vuelto a ver sin cable. Lo caro es repintar: los paneles van en otra ventana, las barritas cambian a saltos sin animación y el brillo de la pila es una pasada suelta cada 8 s. Una animación que no termina obliga a repintar aunque no se mueva nada.
 

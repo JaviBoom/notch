@@ -139,6 +139,7 @@ class Iconos
             var marca = new Border { CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(Velo(esActiva, encima)), Margin = new Thickness(2, 4, 2, 4) };
             var celda = new Grid { Width = ancho, Height = win.Height };
             celda.Children.Add(marca);
+            if (Aero.Puesto && esActiva) { marca.BorderThickness = new Thickness(1); marca.BorderBrush = Aero.Pincel("PanelBorde", Colors.White); marca.Child = new Border { CornerRadius = new CornerRadius(6), Background = Aero.Pincel("Activa", Colors.White) }; }
             dibujo.HorizontalAlignment = HorizontalAlignment.Center;
             dibujo.VerticalAlignment = VerticalAlignment.Center;
             celda.Children.Add(dibujo);
@@ -171,6 +172,8 @@ class Iconos
 
     FrameworkElement Dibujo(string id, string nombre, double f)
     {
+        var deAero = Aero.Dibujo(id);
+        if (deAero != null) return new Image { Source = deAero, Width = 28, Height = 28 };
         if (id == "StartButton")
         {
             var logo = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Width = 20, Height = 20 };

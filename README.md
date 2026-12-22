@@ -37,7 +37,13 @@ Y además:
 - Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
 - Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
 - Se adapta al tema claro y al oscuro.
-- Con el clic derecho se puede poner un estilo Frutiger Aero: cristal azul y verde, con brillo.
+- Con el clic derecho se puede poner un estilo Frutiger Aero: cristal azul y verde, con brillo y sus propios iconos.
+- Con la ciudad puesta, el calendario enseña el tiempo de los próximos siete días.
+- Aleatorio y repetir, si el reproductor deja cambiarlos.
+- Cronómetro, además del temporizador: se cambia pulsando su texto en el calendario.
+- Copiar un color de la pantalla, desde el icono del portapapeles.
+- Salud de la batería: cuánto le cabe comparado con cuando era nueva.
+- Puede avisar cuando la batería llega al 80 %, para desenchufarla.
 
 Las capturas son de la interfaz de verdad, con datos inventados.
 

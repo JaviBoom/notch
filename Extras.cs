@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -361,16 +361,19 @@ partial class Notch
     {
         proximoTiempo = DateTime.Now.AddMinutes(1);
         string ciudad = Registry.GetValue(ClaveNotch, "Ciudad", null) as string, sitio = Registry.GetValue(ClaveNotch, "Sitio", null) as string;
-        if (string.IsNullOrEmpty(ciudad) || string.IsNullOrEmpty(sitio)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); return; }
+        if (string.IsNullOrEmpty(ciudad) || string.IsNullOrEmpty(sitio)) { QuitarTiempo(); return; }
         try
         {
-            var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&minutely_15=precipitation&forecast_minutely_15=5&timezone=auto&forecast_days=1"));
+            var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&minutely_15=precipitation&forecast_minutely_15=5&timezone=auto&forecast_days=7"));
             var ahora = o.GetNamedObject("current");
             var dia = o.GetNamedObject("daily");
             Func<string, string> redondo = n => Math.Round(dia.GetNamedArray(n).GetNumberAt(0)).ToString("0", Es);
             string grados = Math.Round(ahora.GetNamedNumber("temperature_2m")).ToString("0", Es) + "°";
             Escribir("TiempoMini", grados);
+            El<Image>("Cielo").Source = Aero.Tiempo(Dibujo((int)ahora.GetNamedNumber("weather_code"), ahora.GetNamedNumber("is_day", 1) == 0));
+            Ver("Cielo", true);
             Escribir("Tiempo", ciudad + ", " + grados + "\n" + Cielo((int)ahora.GetNamedNumber("weather_code")) + "\nDe " + redondo("temperature_2m_min") + "° a " + redondo("temperature_2m_max") + "°, lluvia " + redondo("precipitation_probability_max") + " %");
+            PintarPrevision(dia);
             ultimoTiempo = DateTime.Now;
             proximoTiempo = DateTime.Now.AddMinutes(30);
             int falta = Lluvia(o.GetNamedObject("minutely_15").GetNamedArray("precipitation").Select(x => x.ValueType == JsonValueType.Number ? x.GetNumber() : 0).ToArray());
@@ -378,8 +381,37 @@ partial class Notch
         }
         catch (Exception) // sin internet: se prueba al minuto, y si el dato es viejo se quita
         {
-            if (DateTime.Now - ultimoTiempo > TimeSpan.FromHours(2)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); }
+            if (DateTime.Now - ultimoTiempo > TimeSpan.FromHours(2)) QuitarTiempo();
         }
+    }
+
+    void QuitarTiempo() { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); Ver("Prevision", false); Ver("Cielo", false); }
+
+    // La semana: día, dibujo, máxima y mínima, y lo que puede llover si es para tenerlo en cuenta
+    void PintarPrevision(JsonObject dias)
+    {
+        var fila = El<System.Windows.Controls.Primitives.UniformGrid>("Prevision");
+        fila.Children.Clear();
+        Func<string, int, double> numero = (n, i) => { var v = dias.GetNamedArray(n)[i]; return v.ValueType == JsonValueType.Number ? v.GetNumber() : 0; };
+        for (int i = 0; i < dias.GetNamedArray("time").Count; i++)
+        {
+            var dia = DateTime.ParseExact(dias.GetNamedArray("time").GetStringAt((uint)i), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            int codigo = (int)numero("weather_code", i), lluvia = (int)numero("precipitation_probability_max", i);
+            var uno = new StackPanel { ToolTip = Mayuscula(dia.ToString("dddd", Es)) + ": " + Cielo(codigo).ToLower() + ", lluvia " + lluvia + " %" };
+            Action<string, double, Brush> poner = (texto, tam, tinta) => uno.Children.Add(new TextBlock { Text = texto, FontSize = tam, Foreground = tinta, HorizontalAlignment = HorizontalAlignment.Center });
+            poner(dia == DateTime.Today ? "Hoy" : dia.ToString("ddd", Es).Replace(".", ""), 11, Gris);
+            uno.Children.Add(new Image { Source = Aero.Tiempo(Dibujo(codigo)), Width = 28, Height = 28, Margin = new Thickness(0, 3, 0, 1) });
+            poner(Math.Round(numero("temperature_2m_max", i)) + "°", 13, Brushes.White);
+            poner(Math.Round(numero("temperature_2m_min", i)) + "°", 11, Gris);
+            poner(lluvia >= 20 ? lluvia + " %" : " ", 10, Ocupado);
+            fila.Children.Add(uno);
+        }
+        Ver("Prevision", true);
+    }
+
+    static string Dibujo(int c, bool noche = false)
+    {
+        return c == 0 ? (noche ? "luna" : "sol") : c <= 2 ? (noche ? "lunaclaros" : "claros") : c == 3 ? "nube" : c <= 48 ? "niebla" : c <= 67 ? "lluvia" : c <= 77 ? "nieve" : c <= 82 ? "lluvia" : c <= 86 ? "nieve" : "tormenta";
     }
 
     DateTime lluviaAvisada;
@@ -454,9 +486,9 @@ partial class Notch
         {
             bool mini = b.Name.EndsWith("MiniNivel");
             b.Width = (mini ? 32 : 236) * gastado / 100.0;
-            var tinta = aviso ?? (mini ? Tono.Tinta : Brushes.White);
-            var antes = b.Background as SolidColorBrush;
-            if (antes == null || antes.Color != tinta.Color) b.Background = tinta;
+            Brush tinta = aviso ?? (mini && (Tono.Claro || !Aero.Puesto) ? Tono.Tinta : (Brush)win.FindResource("Relleno"));
+            SolidColorBrush antes = b.Background as SolidColorBrush, liso = tinta as SolidColorBrush;
+            if (b.Background != tinta && (antes == null || liso == null || antes.Color != liso.Color)) b.Background = tinta;
         }
         return hay;
     }
@@ -578,12 +610,13 @@ partial class Notch
     static bool PruebaExtras()
     {
         var dias = new Dictionary<string, int> { { "2026-12-13", 10 }, { "2026-12-14", 25 }, { "2026-12-17", 50 } };
-        return Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && PruebaVerso() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
+        return Salud("<DesignCapacity>57000</DesignCapacity><FullChargeCapacity>33940</FullChargeCapacity><CycleCount>425</CycleCount>") == "Salud 60 %, 425 ciclos" && Salud("") == ""
+            && Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && PruebaVerso() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
             && Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
             && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
-            && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta";
+            && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta" && new[] { 0, 2, 3, 45, 61, 75, 80, 86, 95 }.All(c => Aero.Tiempo(Dibujo(c)) != null && Aero.Tiempo(Dibujo(c, true)) != null);
     }
 
     [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle clave, bool todo, int que, IntPtr aviso, bool aparte);

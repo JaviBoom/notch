@@ -1,5 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:System;assembly=mscorlib"
         Title="Notch" Width="840" Height="56" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
         ShowActivated="False" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="White">
@@ -11,6 +12,9 @@
     <SolidColorBrush x:Key="PanelBorde" Color="#343A41"/>
     <SolidColorBrush x:Key="IslaFondo" Color="#0D1013"/>
     <SolidColorBrush x:Key="Apagado" Color="#2A3038"/>
+    <SolidColorBrush x:Key="Relleno" Color="White"/>
+    <SolidColorBrush x:Key="Bolita" Color="White"/>
+    <s:Double x:Key="Raya">4</s:Double>
     <Style TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
       <Setter Property="Foreground" Value="White"/>
@@ -89,10 +93,10 @@
       </Setter>
     </Style>
     <ControlTemplate x:Key="Lleno" TargetType="RepeatButton">
-      <Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="White"/></Border>
+      <Border Background="Transparent"><Border Height="{DynamicResource Raya}" CornerRadius="2" Background="{DynamicResource Relleno}"/></Border>
     </ControlTemplate>
     <ControlTemplate x:Key="Vacio" TargetType="RepeatButton">
-      <Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="#3A3A3A"/></Border>
+      <Border Background="Transparent"><Border Height="{DynamicResource Raya}" CornerRadius="2" Background="#3A3A3A"/></Border>
     </ControlTemplate>
     <Style TargetType="Slider">
       <Setter Property="Focusable" Value="False"/>
@@ -107,7 +111,7 @@
               <Track.Thumb>
                 <Thumb Focusable="False">
                   <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb"><Ellipse Width="10" Height="10" Fill="White"/></ControlTemplate>
+                    <ControlTemplate TargetType="Thumb"><Ellipse Width="10" Height="10" Fill="{DynamicResource Bolita}"/></ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
               </Track.Thumb>
@@ -159,7 +163,7 @@
     </Border>
 
     <Border x:Name="ZonaMesa" Style="{StaticResource Zona}" Width="32" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" AutomationProperties.Name="Portapapeles, archivos y notas">
-      <TextBlock Text="&#xF0E3;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <TextBlock x:Name="IconoMesa" Text="&#xF0E3;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>
 
     <!-- Sale un momento en el sitio de la música cuando pasa algo -->
@@ -171,7 +175,7 @@
           <TextBlock x:Name="IslaTitulo" FontSize="12" FontWeight="SemiBold" MaxWidth="210" TextTrimming="CharacterEllipsis"/>
           <TextBlock x:Name="IslaDetalle" FontSize="11" Foreground="#A6A6A6" MaxWidth="210" TextTrimming="CharacterEllipsis"/>
           <Border x:Name="IslaVacio" Width="130" Height="4" CornerRadius="2" Background="#3A3A3A">
-            <Border x:Name="IslaNivel" CornerRadius="2" Background="White" HorizontalAlignment="Left"/>
+            <Border x:Name="IslaNivel" CornerRadius="2" Background="{DynamicResource Relleno}" HorizontalAlignment="Left"/>
           </Border>
         </StackPanel>
         <TextBlock x:Name="IslaValor" FontSize="12" FontWeight="SemiBold" Margin="12,0,0,0" MinWidth="26" TextAlignment="Right" VerticalAlignment="Center"/>
@@ -254,6 +258,8 @@
         <DockPanel x:Name="FilaProgreso" Grid.Row="1" Grid.ColumnSpan="2">
           <Button x:Name="Atras" Content="&#xED3C;" FontSize="14" Width="28" Height="28" Margin="-6,0,2,0" ToolTip="Atrás 10 segundos" AutomationProperties.Name="Atrás 10 segundos" Visibility="Collapsed"/>
           <Button x:Name="Adelante" DockPanel.Dock="Right" Content="&#xED3D;" FontSize="14" Width="28" Height="28" Margin="2,0,-6,0" ToolTip="Adelante 30 segundos" AutomationProperties.Name="Adelante 30 segundos" Visibility="Collapsed"/>
+          <Button x:Name="Aleatorio" Content="&#xE8B1;" FontSize="13" Width="28" Height="28" Margin="-6,0,2,0" ToolTip="Aleatorio" AutomationProperties.Name="Aleatorio" Visibility="Collapsed"/>
+          <Button x:Name="Repetir" DockPanel.Dock="Right" FontSize="13" Width="28" Height="28" Margin="2,0,-6,0" AutomationProperties.Name="Repetir" Visibility="Collapsed"/>
           <TextBlock x:Name="Llevas" FontSize="11" Foreground="#A6A6A6" MinWidth="34" VerticalAlignment="Center"/>
           <TextBlock x:Name="Total" DockPanel.Dock="Right" FontSize="11" Foreground="#A6A6A6" MinWidth="34" TextAlignment="Right" VerticalAlignment="Center"/>
           <Slider x:Name="Progreso" Margin="4,0" AutomationProperties.Name="Progreso"/>
@@ -307,6 +313,7 @@
           <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="Porcentaje" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="34" FontWeight="SemiBold"/>
             <TextBlock x:Name="EstadoBateria" FontSize="13" Foreground="#A6A6A6" TextWrapping="Wrap"/>
+            <TextBlock x:Name="SaludBateria" FontSize="12" Foreground="#A6A6A6" ToolTip="Lo que cabe ahora en la batería, comparado con cuando era nueva" Visibility="Collapsed"/>
           </StackPanel>
         </DockPanel>
         <StackPanel x:Name="FilaBrillo" Margin="0,12,0,0">
@@ -325,6 +332,7 @@
           </UniformGrid>
         </StackPanel>
         <Button x:Name="Ahorrar" Style="{StaticResource Fila}" Content="Ahorrar siempre con batería" Margin="0,8,0,0"/>
+        <Button x:Name="Avisar80" Style="{StaticResource Fila}" Content="Avisar al llegar al 80 %" ToolTip="Desenchufarlo al 80 % alarga la vida de la batería" Margin="0,4,0,0"/>
         <Button x:Name="Encendida" Style="{StaticResource Fila}" Margin="0,4,0,0"/>
         <Button x:Name="LuzNocturna" Style="{StaticResource Fila}" Content="Luz nocturna" Margin="-10,6,-10,-6"/>
       </StackPanel>
@@ -338,7 +346,10 @@
             <TextBlock x:Name="Hora" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="50" FontWeight="SemiBold" Margin="-2,0,0,0"/>
             <TextBlock x:Name="DiaSemana" FontSize="14" FontWeight="SemiBold" Foreground="#FF453A"/>
             <TextBlock x:Name="Fecha" FontSize="13" Foreground="#A6A6A6"/>
-            <TextBlock x:Name="Tiempo" FontSize="12" Foreground="#A6A6A6" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+            <DockPanel Margin="0,8,0,0">
+              <Image x:Name="Cielo" Width="38" Height="38" Margin="-3,0,8,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+              <TextBlock x:Name="Tiempo" FontSize="12" Foreground="#A6A6A6" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+            </DockPanel>
           </StackPanel>
           <DockPanel Grid.Column="1">
             <DockPanel DockPanel.Dock="Top" Margin="6,0,0,4">
@@ -349,12 +360,13 @@
             <UniformGrid x:Name="Dias" Columns="7" Rows="7"/>
           </DockPanel>
         </Grid>
+        <UniformGrid x:Name="Prevision" Columns="7" Margin="12,0,10,12" Visibility="Collapsed"/>
         <StackPanel x:Name="Citas" Margin="20,0,16,12" Visibility="Collapsed"/>
         <DockPanel Margin="20,0,16,14">
           <Button x:Name="Estudiar" DockPanel.Dock="Right" Style="{StaticResource Fila}" Background="{DynamicResource Apagado}"/>
           <StackPanel x:Name="SemanaEstudio" DockPanel.Dock="Right" Orientation="Horizontal" Height="26" Margin="10,0,14,0" Visibility="Collapsed"/>
           <StackPanel VerticalAlignment="Center">
-            <TextBlock x:Name="Estudio" FontSize="13" ToolTip="Pulsa para cambiar entre 25 y 50 minutos"/>
+            <TextBlock x:Name="Estudio" FontSize="13" ToolTip="Pulsa para cambiar: 25 minutos, 50 o cronómetro"/>
             <TextBlock x:Name="EstudioTotal" FontSize="12" Foreground="#A6A6A6" Visibility="Collapsed"/>
           </StackPanel>
         </DockPanel>
@@ -391,6 +403,7 @@
         </DockPanel>
         <TextBlock x:Name="SinArchivos" Text="Arrastra uno aquí y sácalo luego en otro programa" FontSize="12" Foreground="#A6A6A6"/>
         <ScrollViewer MaxHeight="78" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="-8,0,0,0"><StackPanel x:Name="Archivos"/></ScrollViewer>
+        <Button x:Name="ColorPantalla" Style="{StaticResource Fila}" Content="Copiar un color de la pantalla" ToolTip="Pulsa donde esté el color. Con el botón derecho se deja" Margin="-10,6,-6,-6"/>
         <Button x:Name="TextoPantalla" Style="{StaticResource Fila}" Content="Copiar texto de la pantalla" Margin="-10,6,-6,-6"/>
       </StackPanel>
     </Border>
@@ -401,7 +414,7 @@
           <TextBlock x:Name="HorasValor" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <TextBlock Text="5 horas" FontSize="13" VerticalAlignment="Center"/>
         </DockPanel>
-        <Border Width="236" Height="4" CornerRadius="2" Background="#3A3A3A" Margin="0,5">
+        <Border Width="236" Height="{DynamicResource Raya}" CornerRadius="2" Background="#3A3A3A" Margin="0,5">
           <Border x:Name="HorasNivel" CornerRadius="2" HorizontalAlignment="Left"/>
         </Border>
         <TextBlock x:Name="HorasDetalle" FontSize="12" Foreground="#A6A6A6"/>
@@ -409,7 +422,7 @@
           <TextBlock x:Name="SemanaValor" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <TextBlock Text="Semana" FontSize="13" VerticalAlignment="Center"/>
         </DockPanel>
-        <Border Width="236" Height="4" CornerRadius="2" Background="#3A3A3A" Margin="0,5">
+        <Border Width="236" Height="{DynamicResource Raya}" CornerRadius="2" Background="#3A3A3A" Margin="0,5">
           <Border x:Name="SemanaNivel" CornerRadius="2" HorizontalAlignment="Left"/>
         </Border>
         <TextBlock x:Name="SemanaDetalle" FontSize="12" Foreground="#A6A6A6"/>
