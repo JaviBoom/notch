@@ -32,6 +32,9 @@ partial class Notch
         VigilarUso();
         PrepararMesa();
         PrepararGitHub();
+        var opcion = El<MenuItem>("LetraBarra");
+        opcion.IsChecked = letraBarra;
+        opcion.Click += (o, e) => { letraBarra = opcion.IsChecked; Registry.SetValue(ClaveNotch, "LetraBarra", letraBarra ? 1 : 0); };
     }
 
     void TicExtras()
@@ -572,7 +575,7 @@ partial class Notch
     static bool PruebaExtras()
     {
         var dias = new Dictionary<string, int> { { "2026-12-13", 10 }, { "2026-12-14", 25 }, { "2026-12-17", 50 } };
-        return Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
+        return Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && PruebaVerso() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
             && Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
             && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")

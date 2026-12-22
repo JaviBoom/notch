@@ -1155,12 +1155,10 @@ partial class Notch
                 cancion = nueva;
                 letra = null;
                 cancionDesde = DateTime.Now;
-                titulo.Text = tituloMini.Text = datos.Title;
+                titulo.Text = datos.Title;
                 artista.Text = datos.Artist;
                 PonerCaratula(null);
                 intentosCaratula = 6; // la carátula suele llegar un poco después que el título
-                artistaMini.Text = datos.Artist;
-                artistaMini.Visibility = string.IsNullOrEmpty(datos.Artist) ? Visibility.Collapsed : Visibility.Visible;
                 if (otra) Avisar("cancion", null, datos.Title, datos.Artist, -1, null, 3);
             }
             if (intentosCaratula > 0)
@@ -1192,8 +1190,11 @@ partial class Notch
                 }
                 llevas.Text = Tiempo(progreso.Value);
                 total.Text = Tiempo(fin);
-                if (vista == Vista.Musica) { BuscarLetra(); PintarLetra(); }
+                if (vista == Vista.Musica || letraBarra && sonando) BuscarLetra();
+                if (vista == Vista.Musica) PintarLetra();
             }
+            bool conLetra = letraBarra && sonando && fin > 0 && letra != null && letra.Count > 0;
+            PintarMini(conLetra ? VersoDe(letra, progreso.Value + 0.3) : null, conLetra);
         }
         catch (Exception) { sesion = null; gestor = null; SinMusica(); } // se cerró el reproductor o el servicio de Windows: se empieza de cero en medio segundo
         finally { leyendo = DateTime.MinValue; }
@@ -1260,6 +1261,31 @@ partial class Notch
         El<TextBlock>("LetraAhora").Text = verso(i);
         El<TextBlock>("LetraAhora").Foreground = color;
         El<TextBlock>("LetraLuego").Text = verso(i + 1);
+    }
+
+    bool letraBarra = (int)(Registry.GetValue(ClaveNotch, "LetraBarra", 0) ?? 0) == 1;
+
+    // El título se queda y lo que se canta va debajo. Entre versos vuelve el artista
+    void PintarMini(string verso, bool fijo)
+    {
+        musica.MinWidth = fijo ? Math.Max(0, Math.Min(libre, 426)) : 0; // si no, la carátula se mueve con cada verso
+        tituloMini.MaxWidth = artistaMini.MaxWidth = fijo ? 250 : 160;
+        tituloMini.Text = titulo.Text;
+        artistaMini.Text = verso ?? artista.Text;
+        artistaMini.SetResourceReference(TextBlock.ForegroundProperty, verso == null ? "TintaSuave" : "Tinta");
+        artistaMini.Visibility = artistaMini.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    static bool PruebaVerso()
+    {
+        var v = Versos("[00:10.00] Uno\n[00:20.00]\n[00:30.00] Dos");
+        return VersoDe(v, 5) == null && VersoDe(v, 12) == "Uno" && VersoDe(v, 25) == null && VersoDe(v, 99) == "Dos" && VersoDe(null, 5) == null;
+    }
+
+    static string VersoDe(List<Verso> versos, double segundo)
+    {
+        var v = versos == null ? null : versos.LastOrDefault(x => x.Cuando <= segundo);
+        return v == null || v.Texto.Trim() == "" ? null : v.Texto;
     }
 
     // Windows solo avisa de la posición de vez en cuando; entre avisos se calcula con el reloj

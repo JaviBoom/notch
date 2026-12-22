@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (22 dic 2026, v0.16.1)
+## Estado (22 dic 2026, v0.17.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -19,6 +19,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Pulsar una notificación trae la ventana de su programa, o lo abre, y la borra. No puede ir al chat concreto: Windows no lo permite desde otro programa.
 - Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada. Solo se pregunta si hay artista y dura entre 30 s y 12 min, para no mandar fuera los títulos de cualquier vídeo.
 - Batería de los cascos: la da Windows en el aparato "Hands-Free" (`ClaveCarga`). Se lee al abrir el panel de sonido o al cambiar de salida.
+- Letra en la barra (v0.17.0): apagada de serie, porque entonces se pregunta por cada canción. Ancho fijo mientras hay letra. Probada con una canción de verdad el 22 dic: el título arriba y el verso debajo, en el sitio del artista (así lo quiere Javier), y nada se mueve. En el portátil está encendida.
 - Temporizador: en la tira solo cabe la cuenta atrás, sin texto. Se pierde si se cierra Notch, pero no si se reinicia solo. A pantalla completa suena y el aviso sale al volver.
 - Gasto (15 dic, de un núcleo): sin cable y con música, 1,4-2 % en reposo, con picos del 6-9 % al cambiar mucho de ventana; con cable y música, 2-4 %. El 0,2 % que ponía aquí no se ha vuelto a ver sin cable. Lo caro es repintar: los paneles van en otra ventana, las barritas cambian a saltos sin animación y el brillo de la pila es una pasada suelta cada 8 s. Una animación que no termina obliga a repintar aunque no se mueva nada.
 

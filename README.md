@@ -30,6 +30,7 @@ Y además:
 - También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco, 15 minutos antes de una cita y si va a llover en la próxima hora (con el tiempo puesto).
 - Avisa cuando Claude Code acaba algo que le ha llevado más de un minuto.
 - Si lo activas en el clic derecho y tienes [gh](https://cli.github.com) con la sesión iniciada, dice si lo último que has subido a GitHub ha pasado sus pruebas o ha fallado. Al pulsar el aviso se abre.
+- Si lo activas en el clic derecho, la letra de la canción va saliendo en la propia barra, debajo del título.
 - En vídeos y audios de más de 12 minutos, el panel de música tiene botones de atrás 10 segundos y adelante 30.
 - Avisa si quedan menos de 10 GB en el disco de Windows.
 - Un punto sobre el altavoz dice si algún programa usa el micrófono (naranja) o la cámara (verde). En el panel de sonido pone cuál.
@@ -76,6 +77,6 @@ Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio.
 
 Lo que copias se queda en la memoria mientras el programa está abierto: no se guarda en disco, y no se coge lo que los gestores de contraseñas marcan como privado. Las notas y la lista de archivos sí se guardan, en `%LocalAppData%\Notch`. El texto de la pantalla lo lee Windows en tu PC.
 
-La letra va a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
+La letra va a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música (o con cada canción, si activas la letra en la barra) y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
 
 El tiempo se pide a [Open-Meteo](https://open-meteo.com), con el nombre de la ciudad al ponerla y después con su posición aproximada. El calendario se lee directamente de la dirección que pongas, que se guarda en tu PC.
