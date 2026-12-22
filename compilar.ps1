@@ -4,8 +4,8 @@ $meta = "$env:WINDIR\System32\WinMetadata"
 $refs = "$net\WPF\PresentationFramework.dll", "$net\WPF\PresentationCore.dll", "$net\WPF\WindowsBase.dll", "$net\System.Xaml.dll",
         "$net\System.Runtime.dll", "$net\System.Runtime.WindowsRuntime.dll", "$net\System.Runtime.InteropServices.WindowsRuntime.dll",
         "$net\System.Threading.Tasks.dll", "$meta\Windows.Foundation.winmd", "$meta\Windows.Media.winmd", "$meta\Windows.Storage.winmd",
-        "$meta\Windows.UI.winmd", "$meta\Windows.Data.winmd", "$meta\Windows.Devices.winmd", "$meta\Windows.Networking.winmd", "$net\System.Management.dll", "$net\System.Net.Http.dll", "$meta\Windows.ApplicationModel.winmd", "$net\WPF\UIAutomationClient.dll", "$net\WPF\UIAutomationTypes.dll"
-& "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize "/out:$PSScriptRoot\Notch.nuevo.exe" "/resource:$PSScriptRoot\Notch.xaml,Notch.xaml" ($refs | ForEach-Object { "/r:$_" }) "$PSScriptRoot\Notch.cs" "$PSScriptRoot\Iconos.cs" "$PSScriptRoot\Equipo.cs" "$PSScriptRoot\Extras.cs" "$PSScriptRoot\Agenda.cs"
+        "$meta\Windows.UI.winmd", "$meta\Windows.Graphics.winmd", "$meta\Windows.Globalization.winmd", "$meta\Windows.Data.winmd", "$meta\Windows.Devices.winmd", "$meta\Windows.Networking.winmd", "$net\System.Management.dll", "$net\System.Net.Http.dll", "$meta\Windows.ApplicationModel.winmd", "$net\WPF\UIAutomationClient.dll", "$net\WPF\UIAutomationTypes.dll"
+& "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize "/out:$PSScriptRoot\Notch.nuevo.exe" "/resource:$PSScriptRoot\Notch.xaml,Notch.xaml" ($refs | ForEach-Object { "/r:$_" }) "$PSScriptRoot\Notch.cs" "$PSScriptRoot\Iconos.cs" "$PSScriptRoot\Equipo.cs" "$PSScriptRoot\Extras.cs" "$PSScriptRoot\Agenda.cs" "$PSScriptRoot\Mezclador.cs" "$PSScriptRoot\Mesa.cs" "$PSScriptRoot\GitHub.cs"
 if ($LASTEXITCODE) { exit 1 }
 if ((Start-Process "$PSScriptRoot\Notch.nuevo.exe" --prueba -Wait -PassThru).ExitCode) { 'La prueba falla'; exit 1 }
 # Hasta aquí sigue abierta la anterior: solo se cambia si la nueva va bien

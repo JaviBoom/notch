@@ -44,7 +44,7 @@ static class Tono
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
-enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude }
+enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude, Mesa }
 
 partial class Notch
 {
@@ -146,13 +146,10 @@ partial class Notch
             long t = TimeSpan.FromSeconds(progreso.Value).Ticks;
             Orden(s => s.TryChangePlaybackPositionAsync(t).Esperar());
         };
-        foreach (var b in volumenes.Concat(new[] { progreso, El<Slider>("Brillo") }))
-        {
-            var barrita = b;
-            barrita.PreviewMouseLeftButtonDown += (o, e) => { barrita.CaptureMouse(); Deslizar(barrita, e); e.Handled = true; };
-            barrita.PreviewMouseMove += (o, e) => { if (barrita.IsMouseCaptured) Deslizar(barrita, e); };
-            barrita.PreviewMouseLeftButtonUp += (o, e) => barrita.ReleaseMouseCapture();
-        }
+        El<Button>("Atras").Click += (o, e) => Saltar(-10);
+        El<Button>("Adelante").Click += (o, e) => Saltar(30);
+        foreach (var b in volumenes.Concat(new[] { progreso, El<Slider>("Brillo") })) Arrastrable(b);
+        musica.MouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) Pausar(o, e); };
         foreach (var v in volumenes)
             v.ValueChanged += (o, e) => { if (!sincronizando) { PonerVolumen(e.NewValue); LeerVolumen(); } };
         foreach (var b in new[] { silencio, silencioSistema })
@@ -178,6 +175,8 @@ partial class Notch
         El<Button>("BorrarAvisos").Click += (o, e) => Borrar(idsAvisos);
         El<Slider>("Brillo").ValueChanged += (o, e) => { if (!sincBrillo) PonerBrillo((int)e.NewValue); };
         El<Button>("Estudiar").Click += (o, e) => { if (finEstudio != null && !descansando) ApuntarEstudio((Estudio - (finEstudio.Value - DateTime.Now)).TotalMinutes); PintarEstudiado(); finEstudio = finEstudio == null ? DateTime.Now + Estudio : (DateTime?)null; descansando = false; LeerReloj(); };
+        // En marcha no se cambia: lo que se apunta como estudiado sale de esos minutos
+        El<TextBlock>("Estudio").MouseLeftButtonUp += (o, e) => { if (finEstudio != null) return; largo = !largo; Registry.SetValue(ClaveNotch, "EstudioLargo", largo ? 1 : 0); LeerReloj(); };
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
@@ -298,7 +297,7 @@ partial class Notch
         var ahora = DateTime.Now;
         Vista quiere = zonas.FirstOrDefault(z => z.Value.IsMouseOver).Key;
         bool esperado = (ahora - encimaDesde).TotalMilliseconds > 250;
-        bool dentro = paneles.Values.Any(p => p.IsMouseOver) || (vista != Vista.Nada && Mouse.Captured != null);
+        bool dentro = paneles.Values.Any(p => p.IsMouseOver) || (vista != Vista.Nada && Mouse.Captured != null) || Escribiendo;
         if (menu.IsOpen) Poner(Vista.Nada);
         else if (quiere != Vista.Nada && esperado) { abiertoHasta = ahora.AddMilliseconds(300); Poner(quiere); }
         else if (dentro) abiertoHasta = ahora.AddMilliseconds(300);
@@ -356,6 +355,13 @@ partial class Notch
         claude.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 4 + hueco, 4);
         libre -= deClaude;
         hueco += deClaude;
+        double deMesa = conMesa && hueco > 0 && libre - 34 > (hayMusica ? 160 : 0) ? 34 : 0;
+        var mesa = zonas[Vista.Mesa];
+        mesa.Visibility = deMesa > 0 ? Visibility.Visible : Visibility.Collapsed;
+        mesa.Height = alto - 8;
+        mesa.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 4 + hueco, 4);
+        libre -= deMesa;
+        hueco += deMesa;
         musica.Visibility = hayMusica && libre > 120 ? Visibility.Visible : Visibility.Collapsed;
         musica.MaxWidth = Math.Max(0, libre);
         musica.Height = alto - 8;
@@ -521,10 +527,11 @@ partial class Notch
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Calendario) { PintarEstudiado(); PintarCitas(); if (DateTime.Now - agendaLeida > TimeSpan.FromMinutes(5)) LeerAgenda(false); }
         if (v == Vista.Equipo) { PintarUsb(); cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
-        if (v == Vista.Red) LeerRed();
-        if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); }
+        if (v == Vista.Red) { LeerRed(); EmpezarVelocidad(); }
+        if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); LeerAplicaciones(); }
         if (v == Vista.Bateria) LeerEnergia();
         if (v == Vista.Musica) BuscarLetra();
+        if (v == Vista.Mesa) PintarMesa();
         if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
         foreach (var p in paneles)
         {
@@ -707,6 +714,13 @@ partial class Notch
     }
 
     // Se mueve pulsando en cualquier sitio, no solo en la bolita, que mide 10
+    static void Arrastrable(Slider barrita)
+    {
+        barrita.PreviewMouseLeftButtonDown += (o, e) => { barrita.CaptureMouse(); Deslizar(barrita, e); e.Handled = true; };
+        barrita.PreviewMouseMove += (o, e) => { if (barrita.IsMouseCaptured) Deslizar(barrita, e); };
+        barrita.PreviewMouseLeftButtonUp += (o, e) => barrita.ReleaseMouseCapture();
+    }
+
     static void Deslizar(Slider s, MouseEventArgs e)
     {
         double parte = (e.GetPosition(s).X - 5) / Math.Max(1, s.ActualWidth - 10);
@@ -758,7 +772,9 @@ partial class Notch
         }
     }
 
-    static readonly TimeSpan Estudio = TimeSpan.FromMinutes(25), Descanso = TimeSpan.FromMinutes(5);
+    bool largo = (int)(Registry.GetValue(ClaveNotch, "EstudioLargo", 0) ?? 0) == 1; // 50 y 10 en vez de 25 y 5
+    TimeSpan Estudio { get { return TimeSpan.FromMinutes(largo ? 50 : 25); } }
+    TimeSpan Descanso { get { return TimeSpan.FromMinutes(largo ? 10 : 5); } }
     DateTime? finEstudio; // null si está parado
     bool descansando, avisarEstudio;
 
@@ -784,7 +800,7 @@ partial class Notch
         string queda = va ? Tiempo(Math.Ceiling((finEstudio.Value - ahora).TotalSeconds)) : "";
         mini.Text = va ? queda : ahora.ToString("ddd d MMM", Es).Replace(".", "");
         mini.Foreground = !va ? Tono.Suave : descansando ? Pila.Cargando : Tono.Tinta; // solo la cuenta: con más texto no cabe el wifi
-        El<TextBlock>("Estudio").Text = !va ? "25 minutos de estudio y 5 de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
+        El<TextBlock>("Estudio").Text = !va ? Estudio.Minutes + " min y " + Descanso.Minutes + " de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
         El<Button>("Estudiar").Content = va ? "Parar" : "Empezar";
     }
 
@@ -1090,6 +1106,12 @@ partial class Notch
         };
     }
 
+    void Saltar(double segundos)
+    {
+        long t = TimeSpan.FromSeconds(Math.Max(0, Math.Min(progreso.Maximum - 1, progreso.Value + segundos))).Ticks;
+        Orden(s => s.TryChangePlaybackPositionAsync(t).Esperar());
+    }
+
     async void Orden(Func<Sesion, Task<bool>> accion)
     {
         if (sesion == null) return;
@@ -1155,6 +1177,7 @@ partial class Notch
             var t = sesion.GetTimelineProperties();
             double fin = (t.EndTime - t.StartTime).TotalSeconds;
             filaProgreso.Visibility = fin > 0 ? Visibility.Visible : Visibility.Hidden;
+            foreach (var b in new[] { "Atras", "Adelante" }) Ver(b, fin > 720 && info.Controls.IsPlaybackPositionEnabled); // en una canción estorban
             double ancho = fin > 0 ? Math.Round(Math.Max(0, musica.ActualWidth - 14) * Posicion((t.Position - t.StartTime).TotalSeconds, t.LastUpdatedTime, DateTimeOffset.Now, sonando, info.PlaybackRate ?? 1, fin) / fin) : 0;
             if (linea.Width != ancho) linea.Width = ancho; // solo si avanza un punto: cada cambio repinta la tira entera
             var tinta = Tono.Claro ? Tono.Tinta : color;
@@ -1880,7 +1903,7 @@ static class Audio
     }
 
     // flujo: 0 es lo que suena, 1 el micrófono
-    static void Abrir<T>(Action<T> accion, int flujo = 0)
+    public static void Abrir<T>(Action<T> accion, int flujo = 0)
     {
         object lista = null, v = null;
         IMMDevice d = null;

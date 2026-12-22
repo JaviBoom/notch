@@ -30,17 +30,22 @@ partial class Notch
         El<MenuItem>("Calendario").Click += (o, e) => { PonerAgenda(El<MenuItem>("Calendario").IsChecked); El<MenuItem>("Calendario").IsChecked = EnlaceAgenda() != ""; };
         VigilarDescargas();
         VigilarUso();
+        PrepararMesa();
+        PrepararGitHub();
     }
 
     void TicExtras()
     {
         if (tic % 2 == 0) LeerMayusculas();
         if (tic % 300 == 20) LeerUso(); // por si se escapa algún aviso o el programa se ha cerrado de golpe
+        if (tic % 10 == 0 && tic > 20) MirarRecordatorios();
         if (tic % 10 == 0) PintarEncendida();
         if (tic % 50 == 0 && DateTime.Now > proximoTiempo) LeerTiempo();
         if (tic % 3000 == 100) LeerCascos();
         if (tic % 100 == 30) TicAgenda();
-        if (tic % 30 == 0) LeerLimites();
+        if (tic % 6000 == 600) MirarDisco();
+        if (tic % 30 == 0) { LeerLimites(); MirarClaude(); MirarGitHub(); }
+        if (tic % 10 == 0 && vista == Vista.Red) LeerVelocidad();
     }
 
     // ---- Micrófono y cámara: Windows apunta en el registro quién los usa; mientras dura, la hora de fin es 0
@@ -272,7 +277,36 @@ partial class Notch
         using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Notch\Estudio"))
             if (k != null) foreach (var n in k.GetValueNames()) dias[n] = k.GetValue(n) as int? ?? 0;
         int hoy = Estudiado(dias, DateTime.Today, DateTime.Today), semana = Estudiado(dias, DateTime.Today.AddDays(-Hueco(DateTime.Today)), DateTime.Today);
+        PintarSemana(dias);
         Escribir("EstudioTotal", semana == 0 ? "" : "Hoy " + Duracion(hoy * 60) + ", esta semana " + Duracion(semana * 60));
+    }
+
+    // De lunes a domingo, con el día más largo arriba del todo
+    void PintarSemana(Dictionary<string, int> dias)
+    {
+        var lunes = DateTime.Today.AddDays(-Hueco(DateTime.Today));
+        var minutos = Enumerable.Range(0, 7).Select(i => Estudiado(dias, lunes.AddDays(i), lunes.AddDays(i))).ToList();
+        var barras = El<StackPanel>("SemanaEstudio");
+        barras.Children.Clear();
+        for (int i = 0; i < 7; i++)
+            barras.Children.Add(new Border
+            {
+                Width = 6, Height = 3 + 23.0 * minutos[i] / Math.Max(1, minutos.Max()), Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom,
+                Background = lunes.AddDays(i) == DateTime.Today ? Encendido : minutos[i] > 0 ? Gris : Apagado,
+                ToolTip = Es.DateTimeFormat.GetDayName(lunes.AddDays(i).DayOfWeek) + ", " + (minutos[i] == 0 ? "nada" : Duracion(minutos[i] * 60))
+            });
+        Ver("SemanaEstudio", minutos.Max() > 0);
+    }
+
+    // ---- Disco casi lleno: una vez, hasta que se haga sitio
+
+    bool discoAvisado;
+
+    void MirarDisco()
+    {
+        double libres = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).TotalFreeSpace;
+        if (libres > 15e9) discoAvisado = false;
+        else if (libres < 10e9 && !discoAvisado) discoAvisado = Avisar("disco", "\uEDA2", "Queda poco sitio en el disco", Equipo.Gigas(libres) + " libres", -1, null, 8, () => AbrirWindows("ms-settings:storagesense"));
     }
 
     static int Estudiado(Dictionary<string, int> dias, DateTime desde, DateTime hasta)
@@ -324,7 +358,7 @@ partial class Notch
         if (string.IsNullOrEmpty(ciudad) || string.IsNullOrEmpty(sitio)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); return; }
         try
         {
-            var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1"));
+            var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&minutely_15=precipitation&forecast_minutely_15=5&timezone=auto&forecast_days=1"));
             var ahora = o.GetNamedObject("current");
             var dia = o.GetNamedObject("daily");
             Func<string, string> redondo = n => Math.Round(dia.GetNamedArray(n).GetNumberAt(0)).ToString("0", Es);
@@ -333,11 +367,21 @@ partial class Notch
             Escribir("Tiempo", ciudad + ", " + grados + "\n" + Cielo((int)ahora.GetNamedNumber("weather_code")) + "\nDe " + redondo("temperature_2m_min") + "° a " + redondo("temperature_2m_max") + "°, lluvia " + redondo("precipitation_probability_max") + " %");
             ultimoTiempo = DateTime.Now;
             proximoTiempo = DateTime.Now.AddMinutes(30);
+            int falta = Lluvia(o.GetNamedObject("minutely_15").GetNamedArray("precipitation").Select(x => x.ValueType == JsonValueType.Number ? x.GetNumber() : 0).ToArray());
+            if (falta > 0 && DateTime.Now - lluviaAvisada > TimeSpan.FromHours(3) && Avisar("lluvia", "\uE753", "Va a llover", "En menos de " + (falta == 60 ? "una hora" : falta + " minutos"), -1, null, 6)) lluviaAvisada = DateTime.Now;
         }
         catch (Exception) // sin internet: se prueba al minuto, y si el dato es viejo se quita
         {
             if (DateTime.Now - ultimoTiempo > TimeSpan.FromHours(2)) { Escribir("TiempoMini", ""); Escribir("Tiempo", ""); }
         }
+    }
+
+    DateTime lluviaAvisada;
+
+    // Lo que cae en cada cuarto de hora, empezando por el que acaba de pasar. Si ya está lloviendo no hay nada que avisar
+    static int Lluvia(double[] cuartos)
+    {
+        return cuartos.Length == 0 || cuartos[0] >= 0.1 ? 0 : 15 * Math.Max(0, Array.FindIndex(cuartos, x => x >= 0.1));
     }
 
     // Códigos de la Organización Meteorológica Mundial
@@ -424,10 +468,112 @@ partial class Notch
         return renueva <= ahora ? 0 : (int)Math.Round(Math.Max(0, Math.Min(100, usado)));
     }
 
+    // ---- Claude ha terminado: Claude Code apunta en el registro de cada sesión cuándo acaba un turno y lo que ha durado
+
+    static readonly string CarpetaClaude = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+    static readonly TimeSpan TurnoLargo = TimeSpan.FromMinutes(1); // en los cortos todavía se está mirando la terminal
+    DateTime claudeVisto = DateTime.UtcNow, claudeMirado = DateTime.UtcNow; // el último turno que se conoce, y hasta cuándo se han mirado los archivos
+    readonly List<Turno> porContar = new List<Turno>();
+    bool mirandoClaude;
+
+    class Turno { public DateTime Fin; public TimeSpan Dura; public string Titulo; }
+
+    // Claude espera un permiso: lo deja aquí un hook "Notification" de Claude Code, si se ha puesto (está en el README)
+    static string ArchivoEspera { get { return Path.Combine(CarpetaMesa, "claude.json"); } } // no "readonly": la carpeta es de otro archivo y puede no estar calculada
+    DateTime esperaVista = DateTime.UtcNow;
+
+    void MirarEspera()
+    {
+        var de = File.GetLastWriteTimeUtc(ArchivoEspera);
+        if (de <= esperaVista) return;
+        string texto;
+        try { texto = File.ReadAllText(ArchivoEspera); }
+        catch (IOException) { return; } // se está escribiendo: a la próxima
+        if (Avisar("claude", "\uE9CE", "Claude te necesita", QuePide(texto), -1, null, 8)) esperaVista = de;
+        else if (DateTime.UtcNow - de > TimeSpan.FromMinutes(2)) esperaVista = de; // no había sitio, y ya es tarde para contarlo
+    }
+
+    static string QuePide(string texto)
+    {
+        JsonObject o;
+        if (!JsonObject.TryParse(texto, out o)) return "Espera tu respuesta";
+        string carpeta = o.ContainsKey("cwd") && o["cwd"].ValueType == JsonValueType.String ? Path.GetFileName(o.GetNamedString("cwd").TrimEnd('\\', '/')) : "";
+        return carpeta == "" ? "Espera tu permiso" : "Espera tu permiso en " + carpeta;
+    }
+
+    async void MirarClaude()
+    {
+        MirarEspera();
+        if (mirandoClaude) return;
+        mirandoClaude = true;
+        try
+        {
+            DateTime desde = claudeVisto, mirado = claudeMirado, ahora = DateTime.UtcNow;
+            var nuevos = await Task.Run(() => Turnos(desde, mirado));
+            claudeMirado = ahora.AddSeconds(-1);
+            if (nuevos.Count > 0) claudeVisto = nuevos.Max(x => x.Fin);
+            porContar.AddRange(nuevos.Where(x => x.Dura >= TurnoLargo));
+            porContar.RemoveAll(x => ahora - x.Fin > TimeSpan.FromMinutes(2)); // no había sitio, y ya es tarde para contarlo
+            if (porContar.Count == 0 || islaQue == "claude") return; // de uno en uno
+            var t = porContar[0];
+            if (Avisar("claude", "\uE73E", "Claude ha terminado", t.Titulo == "" ? "Ha tardado " + Duracion((int)t.Dura.TotalSeconds) : t.Titulo, -1, null, 6)) porContar.RemoveAt(0);
+        }
+        catch (Exception) { } // no está instalado, o el archivo se está escribiendo: se vuelve a mirar en tres segundos
+        finally { mirandoClaude = false; }
+    }
+
+    // Los de los subagentes van en carpetas de más adentro y no cuentan
+    static List<Turno> Turnos(DateTime desde, DateTime mirado)
+    {
+        if (!Directory.Exists(CarpetaClaude)) return new List<Turno>();
+        return new DirectoryInfo(CarpetaClaude).EnumerateDirectories().SelectMany(d => d.EnumerateFiles("*.jsonl")).Where(f => f.LastWriteTimeUtc > mirado)
+            .Select(f => LeerTurno(Cola(f.FullName))).Where(t => t != null && t.Fin > desde).OrderBy(t => t.Fin).ToList();
+    }
+
+    // Solo el final: estos archivos pueden pesar muchos megas
+    static string[] Cola(string ruta)
+    {
+        using (var f = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            f.Seek(-Math.Min(f.Length, 65536), SeekOrigin.End);
+            using (var r = new StreamReader(f)) return r.ReadToEnd().Split('\n');
+        }
+    }
+
+    // Se busca desde el final. Lo que haya dentro de los mensajes no cuenta: tiene que ser una línea de fin de turno
+    static Turno LeerTurno(string[] lineas)
+    {
+        Turno t = null;
+        string titulo = "";
+        foreach (var linea in lineas.Reverse())
+        {
+            bool fin = t == null && linea.Contains("\"turn_duration\""), nombre = titulo == "" && linea.Contains("\"ai-title\"");
+            JsonObject o;
+            if (!(fin || nombre) || !JsonObject.TryParse(linea, out o)) continue;
+            string tipo = o.GetNamedString("type", "");
+            double ms;
+            if (nombre && tipo == "ai-title") titulo = o.GetNamedString("aiTitle", "");
+            else if (fin && tipo == "system" && o.GetNamedString("subtype", "") == "turn_duration" && Numero(o, "durationMs", out ms))
+                t = new Turno { Fin = DateTime.Parse(o.GetNamedString("timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal), Dura = TimeSpan.FromMilliseconds(ms) };
+        }
+        if (t != null) t.Titulo = titulo;
+        return t;
+    }
+
+    static bool PruebaClaude()
+    {
+        const string fin = "{\"type\":\"system\",\"subtype\":\"turn_duration\",\"durationMs\":90000,\"timestamp\":\"2026-12-22T08:00:00.000Z\"}";
+        var t = LeerTurno(new[] { "resto cortado\"turn_duration\"", "{\"type\":\"ai-title\",\"aiTitle\":\"Mi tarea\"}", fin, "{\"type\":\"user\",\"message\":\"habla de \\\"turn_duration\\\"\"}", "" });
+        return QuePide("{\"cwd\":\"C:\\\\x\\\\notch\"}") == "Espera tu permiso en notch" && QuePide("{}") == "Espera tu permiso" && QuePide("") == "Espera tu respuesta"
+            && t != null && t.Titulo == "Mi tarea" && t.Dura == TimeSpan.FromSeconds(90) && t.Fin == new DateTime(2026, 12, 22, 8, 0, 0)
+            && LeerTurno(new[] { "{\"type\":\"user\",\"x\":\"turn_duration\"}", "" }) == null;
+    }
+
     static bool PruebaExtras()
     {
         var dias = new Dictionary<string, int> { { "2026-12-13", 10 }, { "2026-12-14", 25 }, { "2026-12-17", 50 } };
-        return Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
+        return Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
+            && Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
             && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")

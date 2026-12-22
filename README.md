@@ -15,18 +15,23 @@ Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 | Panel | Qué tiene |
 | --- | --- |
 | Música | Controles, progreso, volumen y la letra al ritmo de la canción. Al pulsar la carátula se abre el programa que suena. |
-| Hora | Calendario, tus próximas citas de Google Calendar, el tiempo y un temporizador de estudio: 25 minutos y 5 de descanso, con la cuenta atrás en la barra y lo que llevas hoy y en la semana. |
+| Hora | Calendario, tus próximas citas de Google Calendar, el tiempo y un temporizador de estudio: 25 minutos y 5 de descanso, o 50 y 10 (pulsa el texto para cambiarlo), con la cuenta atrás en la barra y lo que llevas hoy y en la semana. |
 | Batería | Carga, tiempo que queda, brillo, modo de energía, ahorro siempre que no haya cable y no apagar la pantalla durante 2 horas. |
-| Sonido | Volumen, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
-| Red | Conexión, wifi y Bluetooth. |
+| Sonido | Volumen general y de cada aplicación, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
+| Red | Conexión, lo que baja y sube ahora mismo, wifi y Bluetooth. |
 | Avisos | Notificaciones agrupadas, con el icono de su programa. Al pulsar una se abre. |
 | Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. También expulsa los USB y recorta la pantalla. |
+| Mesa | Lo último que has copiado, archivos que dejas a mano para sacarlos luego en otro programa, notas, recordatorios ("en 20 min sacar la pizza", "a las 18:30 entreno") y copiar el texto de un trozo de pantalla. |
 | Claude | Lo que llevas gastado de Claude Code en las 5 horas y en la semana, y cuándo se renueva. Solo sale si lo activas. |
 
 Y además:
 
 - Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música.
-- También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco y 15 minutos antes de una cita.
+- También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco, 15 minutos antes de una cita y si va a llover en la próxima hora (con el tiempo puesto).
+- Avisa cuando Claude Code acaba algo que le ha llevado más de un minuto.
+- Si lo activas en el clic derecho y tienes [gh](https://cli.github.com) con la sesión iniciada, dice si lo último que has subido a GitHub ha pasado sus pruebas o ha fallado. Al pulsar el aviso se abre.
+- En vídeos y audios de más de 12 minutos, el panel de música tiene botones de atrás 10 segundos y adelante 30.
+- Avisa si quedan menos de 10 GB en el disco de Windows.
 - Un punto sobre el altavoz dice si algún programa usa el micrófono (naranja) o la cámara (verde). En el panel de sonido pone cuál.
 - Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
 - Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
@@ -45,16 +50,17 @@ El programa no está firmado, así que Windows puede avisar o no dejar abrirlo. 
 
 Es una ventana colocada encima de la barra, y al cerrarla vuelve la de siempre. Lo que se cambia en los paneles (volumen, brillo, wifi, modo de energía, ahorro con batería) sí son ajustes de Windows y se quedan puestos.
 
-Para quitarlo: desactiva "Ahorrar siempre con batería" si lo habías puesto, desmarca "Abrir al encender el PC" con el clic derecho, ciérralo y borra la carpeta.
+Para quitarlo: desactiva "Ahorrar siempre con batería" si lo habías puesto, desmarca "Abrir al encender el PC" con el clic derecho, ciérralo y borra la carpeta. Las notas están aparte, en `%LocalAppData%\Notch`.
 
 Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issues) con tu versión de Windows. Junto al programa puede haber un `errores.log`: míralo antes de pegarlo, que las issues son públicas.
 
 ## Uso
 
-- Rueda del ratón encima para el volumen.
+- Rueda del ratón encima para el volumen, y botón central sobre la música para pausar.
 - Clic derecho para abrirlo al encender el PC o cerrarlo.
 - Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego clic derecho en la barra y marca "Mi calendario". Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
 - Para ver el tiempo: `Notch.exe --ciudad "Madrid"`. Sale en un minuto.
+- Para que avise cuando Claude Code espera tu permiso, añade a su `settings.json`: `"hooks": {"Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "mkdir -p \"$LOCALAPPDATA/Notch\" && cat > \"$LOCALAPPDATA/Notch/claude.json\""}]}]}`. Tarda unos segundos y solo avisa si no estás en la terminal.
 - Para ver lo gastado de Claude Code: haz que tu `statusLine` guarde en `.claude\limites.json`, en tu carpeta de usuario, el objeto `rate_limits` que recibe. Se actualiza al usar Claude Code.
 - La música se quita si no suena nada, tras 5 minutos en pausa o si los iconos no dejan hueco.
 
@@ -66,7 +72,9 @@ Compila con lo que ya trae Windows y lo abre.
 
 ## Privacidad
 
-Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. El programa solo pide tres cosas a internet, y las dos últimas solo si las activas: la letra, el tiempo y tu calendario.
+Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. Para saber cuándo acaba Claude Code se mira el final de sus registros en tu PC, y tampoco sale de ahí. El programa solo pide cuatro cosas a internet, y las tres últimas solo si las activas: la letra, el tiempo, tu calendario y el estado de lo que subes a GitHub, que lo pregunta `gh` con su propia sesión.
+
+Lo que copias se queda en la memoria mientras el programa está abierto: no se guarda en disco, y no se coge lo que los gestores de contraseñas marcan como privado. Las notas y la lista de archivos sí se guardan, en `%LocalAppData%\Notch`. El texto de la pantalla lo lee Windows en tu PC.
 
 La letra va a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
 

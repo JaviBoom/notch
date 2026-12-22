@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (17 dic 2026, v0.15.0)
+## Estado (22 dic 2026, v0.16.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -53,6 +53,21 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Enchufado no es cargando: cerca del 100 % o con un límite puesto, Windows para la carga.
 - Memoria: en 8 minutos subió de 78 a 94 MB y bajó a 90. No se ha medido durante horas.
 - Lo que falta por comprobar a mano está en la issue de pruebas.
+
+## Mesa, GitHub y volumen por aplicación (v0.16.0)
+
+- «Claude ha terminado»: `MirarClaude` lee cada 3 s el final de los registros de `~/.claude/projects` que hayan cambiado y busca la línea `turn_duration`. Solo avisa de turnos de más de un minuto. No toca la configuración de Claude Code. Ese formato no es oficial: si deja de avisar, mirar si ha cambiado.
+- «Claude te necesita»: la barra lee `%LocalAppData%\Notch\claude.json`, que escribe un hook `Notification` de Claude Code. El hook NO está puesto: lo tiene que añadir Javier (la línea, en el README). Leyendo los registros no se distingue de un comando largo.
+- `Mezclador.cs`: volumen de hasta 5 aplicaciones en el panel de sonido y velocidad de la red en el suyo (solo con el panel abierto). Botón central sobre la música: pausa.
+- «Va a llover»: con la previsión por cuartos de hora de Open-Meteo, como mucho una vez cada 3 horas. Probado el cálculo; el aviso no se ha visto en vivo.
+- `GitHub.cs`: estado de lo último subido en los 8 repositorios más recientes (incluye Vercel, que lo publica ahí). Con `gh`, cada 2 minutos enchufado, 5 con batería y 30 segundos si hay algo en marcha. Apagado de serie (`HKCU\Software\Notch\GitHub`); en el portátil está encendido.
+- Panel de la hora: barras con lo estudiado de lunes a domingo, y el próximo examen (título con «examen» o «parcial») aunque no esté entre las cuatro próximas citas. Lo del examen solo está probado con datos inventados: falta poner el calendario.
+- Saltar 10 y 30 segundos: probado con un vídeo. Disco casi lleno (menos de 10 GB): el aviso no se ha visto en vivo.
+- Mesa (`Mesa.cs`): un solo icono para portapapeles (12, con 4 imágenes como mucho, solo en memoria), archivos dejados (rutas, no copias), notas y recordatorios, y texto de la pantalla (`OcrEngine`). Se quita con el clic derecho. El portapapeles se lee siempre en un hilo aparte: puede hacer esperar.
+- Nuestras ventanas no cogen el teclado; al pulsar en «Apuntar» se activa la de los paneles y con Intro o Escape se devuelve a la que lo tenía.
+- `Background` de las zonas es `#01FFFFFF`: con `Transparent`, el ratón y lo que se arrastra pasan a la barra de Windows.
+- Probado en vivo: copiar texto e imagen, leer texto, escribir una nota, que salte un recordatorio y arrastrar hacia dentro y hacia fuera.
+- Memoria: abierta 3 días llegó a 254 MB (recién abierta, 82). Repitiendo miles de veces cada lectura por separado, y la barra entera 10 veces más rápido, no se reproduce. Sin causa encontrada; los datos, en la issue de pruebas.
 
 ## Lo gastado de Claude (v0.15.0)
 

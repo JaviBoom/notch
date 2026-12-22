@@ -58,13 +58,22 @@ static class Equipo
             var lista = new List<Programa>();
             foreach (var g in procesos.GroupBy(p => p.ProcessName).Select(g => new { g.Key, Uno = g.First(), Bytes = g.Sum(p => (double)p.PrivateMemorySize64) }).OrderByDescending(g => g.Bytes).Take(cuantos))
             {
-                Programa visto;
-                if (!vistos.TryGetValue(g.Key, out visto)) vistos[g.Key] = visto = Conocer(g.Key, g.Uno);
+                var visto = DeProceso(g.Key, g.Uno);
                 lista.Add(new Programa { Proceso = g.Key, Nombre = visto.Nombre, SePuedeCerrar = visto.SePuedeCerrar, Icono = visto.Icono, Bytes = g.Bytes });
             }
             return lista;
         }
         finally { foreach (var p in procesos) p.Dispose(); }
+    }
+
+    public static Programa DeProceso(string nombre, Process p)
+    {
+        lock (vistos) // lo piden dos paneles, cada uno desde su hilo
+        {
+            Programa visto;
+            if (!vistos.TryGetValue(nombre, out visto)) vistos[nombre] = visto = Conocer(nombre, p);
+            return visto;
+        }
     }
 
     static Programa Conocer(string nombre, Process p)

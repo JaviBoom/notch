@@ -177,6 +177,21 @@ partial class Notch
         if (pronto != null && Avisar("cita", "\uE787", pronto.Titulo, "En " + Math.Ceiling((pronto.Inicio - ahora).TotalMinutes) + " min, a las " + pronto.Inicio.ToString("H:mm", Es), -1, null, 8)) citasAvisadas.Add(pronto.Inicio.Ticks + pronto.Titulo);
     }
 
+    // Las cuatro próximas y, si no está entre ellas, el próximo examen
+    static List<Cita> Proximas(List<Cita> todas, DateTime ahora)
+    {
+        var quedan = todas.Where(c => c.TodoElDia ? c.Inicio >= ahora.Date : c.Inicio > ahora.AddMinutes(-15)).ToList();
+        var examen = quedan.FirstOrDefault(c => Regex.IsMatch(c.Titulo, @"\b(examen|parcial)\b", RegexOptions.IgnoreCase));
+        return quedan.Take(4).Union(examen == null ? new Cita[0] : new[] { examen }).ToList();
+    }
+
+    static bool PruebaProximas()
+    {
+        var ahora = new DateTime(2026, 12, 22, 10, 0, 0);
+        var c = new[] { "Examen viejo", "a", "b", "c", "d", "e", "Examen PA", "Examen SD" }.Select((t, i) => new Cita { Titulo = t, Inicio = ahora.AddDays(i - 0.5) }).ToList();
+        return string.Join(" ", Proximas(c, ahora).Select(x => x.Titulo)) == "a b c d Examen PA";
+    }
+
     void PintarCitas()
     {
         mesPintado = null;
@@ -184,7 +199,7 @@ partial class Notch
         var ahora = DateTime.Now;
         var lista = El<StackPanel>("Citas");
         lista.Children.Clear();
-        foreach (var c in citas.Where(c => c.TodoElDia ? c.Inicio >= ahora.Date : c.Inicio > ahora.AddMinutes(-15)).Take(4))
+        foreach (var c in Proximas(citas, ahora))
         {
             int faltan = (c.Inicio.Date - ahora.Date).Days;
             string dia = faltan == 0 ? "Hoy" : faltan == 1 ? "Mañana" : c.Inicio.ToString("ddd d MMM", Es).Replace(".", "") + ", " + faltan + " días";
