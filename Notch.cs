@@ -40,7 +40,8 @@ static class Tono
     public static bool Claro;
     static readonly SolidColorBrush Negra = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
     public static SolidColorBrush Tinta { get { return Claro ? Negra : Brushes.White; } }
-    public static SolidColorBrush Suave { get { return new SolidColorBrush(Claro ? Color.FromRgb(0x55, 0x55, 0x55) : Color.FromRgb(0xC0, 0xC0, 0xC0)); } }
+    static readonly SolidColorBrush SuaveNegra = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)), SuaveBlanca = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0));
+    public static SolidColorBrush Suave { get { return Claro ? SuaveNegra : SuaveBlanca; } } // siempre la misma: una nueva obliga a repintar
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
@@ -382,6 +383,7 @@ partial class Notch
     {
         // Si está abierto el panel donde ya se ve eso mismo, sobra
         if (!win.IsVisible || libre < 150 || vista == Vista.Musica || (vista == Vista.Sonido && que == "volumen") || (vista == Vista.Bateria && que == "brillo")) return false;
+        if (islaQue == "recordatorio" && que != islaQue) return false; // que no lo tape una canción nueva: solo sale una vez
         islaQue = que;
         islaAccion = accion;
         isla.IsHitTestVisible = accion != null; // sin nada que pulsar, los clics van a la música
@@ -491,12 +493,12 @@ partial class Notch
     }
 
     // Copia el color de la barra a los dos lados, porque cambia con el fondo de pantalla
-    void PintarFondo()
+    async void PintarFondo()
     {
         var b = barra;
         if (b == null) return;
         PintarIconos();
-        var lados = Win32.Colores(b.Arriba + 2, new[] { b.Sistema + 1, b.Fin - 2 });
+        var lados = await Task.Run(() => Win32.Colores(b.Arriba + 2, new[] { b.Sistema + 1, b.Fin - 2 }));
         if (lados == null) return;
         Color izq = lados[0], der = lados[1];
         Aclarar((izq.R * 3 + izq.G * 6 + izq.B) / 10 > 150);
@@ -839,17 +841,22 @@ partial class Notch
         try
         {
             var oyente = UserNotificationListener.Current;
-            if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { PintarAvisos(new string[0][]); return; }
+            if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { avisosLeidos = null; PintarAvisos(new string[0][]); return; }
             var todos = await oyente.GetNotificationsAsync(NotificationKinds.Toast).Esperar();
+            // Casi siempre son las mismas, y leerlas enteras es caro
+            string clave = DateTime.Today.Ticks + " " + string.Join(" ", todos.Select(n => n.Id));
+            if (clave == avisosLeidos) return;
             conAvisos = new HashSet<string>(todos.Select(IdAplicacion));
             PintarIconos();
             foreach (var n in todos) await LeerIcono(n);
             PintarAvisos(todos.OrderByDescending(n => n.CreationTime).Select(Resumen).ToArray());
+            avisosLeidos = clave;
         }
-        catch (Exception) { PintarAvisos(new string[0][]); } // sin servicio de notificaciones
+        catch (Exception) { avisosLeidos = null; PintarAvisos(new string[0][]); } // sin servicio de notificaciones
         finally { leyendoAvisos = DateTime.MinValue; }
     }
 
+    string avisosLeidos;
     readonly Dictionary<string, ImageSource> iconosAvisos = new Dictionary<string, ImageSource>();
 
     // Una vez por programa. El logo que da la notificación es el segundo plato: suele traer margen, pero vale para las del móvil y las de Windows
@@ -1271,9 +1278,11 @@ partial class Notch
         musica.MinWidth = fijo ? Math.Max(0, Math.Min(libre, 426)) : 0; // si no, la carátula se mueve con cada verso
         tituloMini.MaxWidth = artistaMini.MaxWidth = fijo ? 250 : 160;
         tituloMini.Text = titulo.Text;
-        artistaMini.Text = verso ?? artista.Text;
+        string debajo = verso ?? artista.Text;
+        artistaMini.Visibility = debajo == "" ? Visibility.Collapsed : Visibility.Visible;
+        if (artistaMini.Text == debajo) return;
+        artistaMini.Text = debajo;
         artistaMini.SetResourceReference(TextBlock.ForegroundProperty, verso == null ? "TintaSuave" : "Tinta");
-        artistaMini.Visibility = artistaMini.Text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
     static bool PruebaVerso()

@@ -39,6 +39,7 @@ class Iconos
     bool pulsado;
     Barra ultimaBarra;
     double ultimaF;
+    int vuelta; // solo se pinta la última que se ha pedido
     HashSet<string> ultimosAvisos;
 
     // Se ha abierto, cerrado o activado una ventana: hay que volver a leer la barra
@@ -96,13 +97,15 @@ class Iconos
     public void Subir() { if (win.IsVisible) Win32.Enganchar(ventana); }
 
     // f pasa de píxeles a unidades de WPF
-    public void Pintar(Barra b, double f, HashSet<string> conAvisos)
+    public async void Pintar(Barra b, double f, HashSet<string> conAvisos)
     {
         if (arrastrando) return;
         ultimaBarra = b; ultimaF = f; ultimosAvisos = conAvisos;
         // Por arriba se dejan ver 3 píxeles de la barra de verdad, y de ahí se copia el color de cada trozo
-        var colores = Win32.Colores(b.Arriba + 2, b.Botones.Select(x => (int)x.Caja.Left + 1).Concat(new[] { b.Iconos - 1 }));
-        if (colores == null) return;
+        // En otro hilo: copiar de la pantalla espera un fotograma, y aquí se nota al cambiar de ventana
+        int esta = ++vuelta;
+        var colores = await System.Threading.Tasks.Task.Run(() => Win32.Colores(b.Arriba + 2, b.Botones.Select(x => (int)x.Caja.Left + 1).Concat(new[] { b.Iconos - 1 })));
+        if (colores == null || esta != vuelta || arrastrando) return;
         string clave = f + "|" + Tono.Claro + "|" + string.Join("", colores) + "|" + activa + "|" + b.Arriba + "|" + string.Join("|", b.Botones.Select(x => x.Id + x.Nombre + x.Caja + (conAvisos.Contains(x.Id) || atencion.Contains(x.Id))));
         if (clave == pintado) return;
         pintado = clave;
