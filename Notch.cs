@@ -339,7 +339,8 @@ partial class Notch
         sistema.Width = (b.Fin - b.Sistema) * f;
         if (sistema.Background == null) PintarFondo();
 
-        libre = (b.Bandeja - b.Iconos) * f - 16;
+        // Hasta los iconos de la izquierda o hasta donde llega nuestra ventana, lo que esté antes
+        libre = Math.Min((b.Bandeja - b.Iconos) * f - 16, win.Width - (b.Fin - b.Bandeja) * f - 8);
         // Si no hay sitio para todo, manda la música
         double hueco = libre > 40 && !(hayMusica && libre > 120 && libre <= 160) ? 40 : 0;
         var equipo = zonas[Vista.Equipo];

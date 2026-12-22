@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (22 dic 2026, v0.16.0)
+## Estado (22 dic 2026, v0.16.1)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
