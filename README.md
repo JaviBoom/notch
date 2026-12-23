@@ -28,6 +28,7 @@ Y además:
 
 - Al cambiar el volumen, el brillo, la canción o la salida de audio, o al poner el cargador, lo cuenta un momento en el sitio de la música.
 - También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco, 15 minutos antes de una cita y si va a llover en la próxima hora (con el tiempo puesto).
+- Si activas lo gastado de Claude, avisa al pasar del 90 % y cuando se renueva.
 - Avisa cuando Claude Code acaba algo que le ha llevado más de un minuto.
 - Si lo activas en el clic derecho y tienes [gh](https://cli.github.com) con la sesión iniciada, dice si lo último que has subido a GitHub ha pasado sus pruebas o ha fallado. Al pulsar el aviso se abre.
 - Si lo activas en el clic derecho, la letra de la canción va saliendo en la propia barra, debajo del título.
@@ -40,6 +41,8 @@ Y además:
 - Con el clic derecho se puede poner un estilo Frutiger Aero: un brillo suave sobre el negro y sus propios iconos.
 - Con la ciudad puesta, el calendario enseña el tiempo de los próximos siete días.
 - Aleatorio y repetir, si el reproductor deja cambiarlos.
+- Si hay dos reproductores abiertos, el panel de música tiene un botón para pasar de uno a otro.
+- El panel de red dice si hay una VPN conectada.
 - Cronómetro, además del temporizador: se cambia pulsando su texto en el calendario.
 - Silenciar el micrófono con Ctrl+Alt+M desde cualquier programa (se enciende en el clic derecho).
 - Copiar un color de la pantalla, desde el icono del portapapeles.
@@ -66,6 +69,8 @@ Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issue
 ## Uso
 
 - Rueda del ratón encima para el volumen, y botón central sobre la música para pausar.
+- Doble clic en un hueco vacío de la barra para ver el escritorio, y otra vez para volver.
+- Con «Cerrar ventanas con el botón central» marcado en el clic derecho, pulsar un icono con la rueda cierra la última ventana que usaste de ese programa. Sin marcar, Windows abre otra ventana, como siempre.
 - Clic derecho para abrirlo al encender el PC o cerrarlo.
 - Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego clic derecho en la barra y marca "Mi calendario". Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
 - Para ver el tiempo: `Notch.exe --ciudad "Madrid"`. Sale en un minuto.
