@@ -130,13 +130,16 @@ partial class Notch
         zonas[Vista.Equipo].Child = anillos;
         El<Border>("AnillosGrandes").Child = anillosGrandes;
         El<Button>("Tareas").Click += (o, e) => AbrirWindows("taskmgr.exe");
-        El<Border>("Escritorio").MouseLeftButtonUp += (o, e) =>
+        Action alEscritorio = () =>
         {
             var tipo = Type.GetTypeFromProgID("Shell.Application");
             object shell = Activator.CreateInstance(tipo);
             tipo.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, shell, null);
             Marshal.ReleaseComObject(shell);
         };
+        El<Border>("Escritorio").MouseLeftButtonUp += (o, e) => alEscritorio();
+        espejo.Escritorio += alEscritorio;
+        El<Button>("Otro").Click += (o, e) => OtroReproductor();
         El<Border>("PilaGrande").Child = pilaGrande;
         musica.ContextMenu = menu;
         barras = new[] { El<StackPanel>("BarrasMini"), El<StackPanel>("Barras") };
@@ -628,11 +631,18 @@ partial class Notch
             var red = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
             El<TextBlock>("NombreRed").Text = red == null ? "Sin conexión" : red.ProfileName;
             El<TextBlock>("EstadoRed").Text = red == null ? "No hay ninguna red" : (red.IsWlanConnectionProfile ? "Conectado por wifi" : red.NetworkAdapter != null && red.NetworkAdapter.IanaInterfaceType == 6 ? "Conectado por cable" : "Conectado") + (HayInternet(red) ? "" : ", sin internet");
+            if (await Task.Run(() => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && EsVpn(n.NetworkInterfaceType, n.Description)))) El<TextBlock>("EstadoRed").Text += ", con VPN";
             var radios = await Radio.GetRadiosAsync().Esperar();
             PintarRadio(El<Button>("Wifi"), radios.FirstOrDefault(x => x.Kind == RadioKind.WiFi));
             PintarRadio(El<Button>("Bluetooth"), radios.FirstOrDefault(x => x.Kind == RadioKind.Bluetooth));
         }
         catch (Exception) { } // la red está cambiando: se vuelve a leer al abrir
+    }
+
+    // Las de Windows salen como PPP; las demás ponen su propio adaptador y se conocen por el nombre
+    static bool EsVpn(NetworkInterfaceType tipo, string nombre)
+    {
+        return tipo == NetworkInterfaceType.Ppp || Regex.IsMatch(nombre, "vpn|wireguard|wintun|tap-windows|tailscale|nordlynx|zerotier|cloudflare warp|anyconnect|fortinet|globalprotect|pangp", RegexOptions.IgnoreCase);
     }
 
     static void PintarRadio(Button b, Radio radio)
@@ -1218,6 +1228,23 @@ partial class Notch
         cancion = "";
     }
 
+    string elegido; // el reproductor, si se ha cambiado a mano
+    DateTime elegidoVale;
+
+    void OtroReproductor()
+    {
+        if (gestor == null || sesion == null) return;
+        try
+        {
+            var ids = gestor.GetSessions().Select(s => s.SourceAppUserModelId).Distinct().ToList();
+            elegido = ids[(ids.IndexOf(sesion.SourceAppUserModelId) + 1) % ids.Count];
+            elegidoVale = DateTime.Now.AddMinutes(1);
+            ultimaVezSonando = DateTime.Now; // aunque esté en pausa, que se vea
+        }
+        catch (Exception) { return; } // se acaba de cerrar
+        LeerMusica();
+    }
+
     async void LeerMusica()
     {
         if (DateTime.Now - leyendo < Paciencia) return;
@@ -1226,7 +1253,14 @@ partial class Notch
         {
             if (gestor == null) gestor = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().Esperar();
             // La que está sonando manda; si no suena ninguna, la última que usó Windows
-            sesion = gestor.GetSessions().FirstOrDefault(s => s.GetPlaybackInfo().PlaybackStatus == Estado.Playing) ?? gestor.GetCurrentSession();
+            var todas = gestor.GetSessions();
+            var suenan = todas.Where(s => s.GetPlaybackInfo().PlaybackStatus == Estado.Playing).ToList();
+            // Si se ha elegido una a mano, esa, hasta que se cierre o lleve un minuto parada mientras suena otra
+            var elegida = todas.FirstOrDefault(s => s.SourceAppUserModelId == elegido);
+            if (elegida == null || suenan.Count == 0 || suenan.Contains(elegida)) elegidoVale = DateTime.Now.AddMinutes(1);
+            if (elegida == null || DateTime.Now > elegidoVale) { elegido = null; elegida = null; }
+            sesion = elegida ?? suenan.FirstOrDefault() ?? gestor.GetCurrentSession();
+            Ver("Otro", todas.Select(s => s.SourceAppUserModelId).Distinct().Count() > 1);
             if (sesion == null) { SinMusica(); return; }
 
             var info = sesion.GetPlaybackInfo();
@@ -1494,6 +1528,7 @@ partial class Notch
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
             && Borde(150, 211, 5) == 5 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
+            && Iconos.Prueba() && EsVpn(NetworkInterfaceType.Ppp, "") && EsVpn(NetworkInterfaceType.Tunnel, "WireGuard Tunnel") && !EsVpn(NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection (6) I219-LM")
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien && PruebaExtras() && Agenda.Prueba() ? 0 : 1;
     }
@@ -1894,14 +1929,21 @@ static class Win32
         bool cubre = false;
         EnumWindows((w, l) =>
         {
-            Rect r; int tapada;
+            Rect r;
             if (!IsWindowVisible(w) || IsIconic(w) || (GetWindowLong(w, -20) & 0x080000A0) != 0) return true; // ni herramientas ni capas que dejan pasar el ratón
-            if (DwmGetWindowAttribute(w, 14, out tapada, 4) == 0 && tapada != 0) return true; // en otro escritorio virtual
+            if (Tapada(w)) return true;
             if (!GetWindowRect(w, out r) || Math.Min(r.R, GetSystemMetrics(0)) - Math.Max(r.L, 0) < 200 || Math.Min(r.B, GetSystemMetrics(1)) - Math.Max(r.T, 0) < 200) return true;
             cubre = CubrePrincipal(w);
             return false;
         }, IntPtr.Zero);
         return cubre;
+    }
+
+    // Windows la da por visible, pero está en otro escritorio virtual o es una aplicación dormida
+    public static bool Tapada(IntPtr h)
+    {
+        int si;
+        return DwmGetWindowAttribute(h, 14, out si, 4) == 0 && si != 0;
     }
 
     static bool CubrePrincipal(IntPtr h)

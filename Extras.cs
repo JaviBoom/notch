@@ -43,6 +43,9 @@ partial class Notch
             Registry.SetValue(ClaveNotch, "AtajoMicro", atajo.IsChecked ? 1 : 0);
         };
         HwndSource.FromHwnd(ventana).AddHook(MensajeAtajo);
+        var central = El<MenuItem>("Central");
+        central.IsChecked = espejo.CierraCentral = (int)(Registry.GetValue(ClaveNotch, "CierraCentral", 0) ?? 0) == 1;
+        central.Click += (o, e) => { espejo.CierraCentral = central.IsChecked; Registry.SetValue(ClaveNotch, "CierraCentral", central.IsChecked ? 1 : 0); };
         var opcion = El<MenuItem>("LetraBarra");
         opcion.IsChecked = letraBarra;
         opcion.Click += (o, e) => { letraBarra = opcion.IsChecked; Registry.SetValue(ClaveNotch, "LetraBarra", letraBarra ? 1 : 0); };

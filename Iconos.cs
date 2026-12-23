@@ -42,6 +42,13 @@ class Iconos
     int vuelta; // solo se pinta la última que se ha pedido
     HashSet<string> ultimosAvisos;
 
+    // Con el botón central, Windows abre otra ventana del programa. Si se activa, cierra la que se usó la última
+    public bool CierraCentral;
+    public event Action Escritorio = delegate { };
+    IntPtr gancho, porCerrar;
+    readonly PorRaton alRaton; // hay que guardarla: Windows la llama y .NET no lo sabe
+    DatosRaton clicAntes;
+
     // Se ha abierto, cerrado o activado una ventana: hay que volver a leer la barra
     public event Action Cambio = delegate { };
 
@@ -60,6 +67,7 @@ class Iconos
         HwndSource.FromHwnd(ventana).AddHook(Mensaje);
         RegisterShellHookWindow(ventana);
         activa = Aplicacion.DeVentana(Win32.GetForegroundWindow());
+        alRaton = AlRaton;
         reloj.Tick += (o, e) => MirarRaton();
         reloj.Start();
     }
@@ -211,13 +219,69 @@ class Iconos
         return m.Success ? int.Parse(m.Groups[1].Value) : 0;
     }
 
+    // El gancho ve pasar todo lo del ratón, así que solo se pone mientras está encima de la barra
+    void PonerGancho(bool si)
+    {
+        if (si == (gancho != IntPtr.Zero)) return;
+        if (si) gancho = SetWindowsHookEx(14, alRaton, GetModuleHandle(null), 0);
+        else { UnhookWindowsHookEx(gancho); gancho = IntPtr.Zero; porCerrar = IntPtr.Zero; }
+    }
+
+    IntPtr AlRaton(int n, IntPtr que, IntPtr datos)
+    {
+        int msg = que.ToInt32();
+        if (n < 0 || (msg != 0x201 && msg != 0x207 && msg != 0x208)) return CallNextHookEx(gancho, n, que, datos);
+        var d = (DatosRaton)Marshal.PtrToStructure(datos, typeof(DatosRaton));
+        var punto = new Point(d.Donde.X, d.Donde.Y);
+        if (msg == 0x207 && CierraCentral)
+        {
+            var celda = celdas.FirstOrDefault(c => c.Caja.Contains(punto));
+            porCerrar = celda == null ? IntPtr.Zero : Aplicacion.Delante(celda.Id);
+            if (porCerrar != IntPtr.Zero) { clicAntes = d; return new IntPtr(1); } // que no le llegue a Windows
+        }
+        else if (msg == 0x208 && porCerrar != IntPtr.Zero)
+        {
+            // Como con cualquier botón: si se suelta en otro sitio, no se hace nada
+            if (celdas.Any(c => c.Caja.Contains(punto) && c.Caja.Contains(new Point(clicAntes.Donde.X, clicAntes.Donde.Y)))) Aplicacion.Cerrar(porCerrar);
+            porCerrar = IntPtr.Zero;
+            return new IntPtr(1);
+        }
+        else if (msg == 0x201)
+        {
+            if (EnHueco(d.Donde) && EsDoble(clicAntes, d, GetDoubleClickTime())) { clicAntes = new DatosRaton(); win.Dispatcher.BeginInvoke(new Action(() => Escritorio())); }
+            else clicAntes = EnHueco(d.Donde) ? d : new DatosRaton();
+        }
+        return CallNextHookEx(gancho, n, que, datos);
+    }
+
+    // Donde la barra de Windows está vacía y no hay nada nuestro
+    bool EnHueco(Win32.Punto p)
+    {
+        if (p.X < ultimaBarra.Iconos || p.X >= ultimaBarra.Bandeja) return false;
+        var clase = new StringBuilder(64);
+        Win32.GetClassName(GetAncestor(WindowFromPoint(p), 2), clase, 64);
+        return clase.ToString() == "Shell_TrayWnd";
+    }
+
+    static bool EsDoble(DatosRaton a, DatosRaton b, uint margen)
+    {
+        return a.Hora != 0 && b.Hora - a.Hora <= margen && Math.Abs(a.Donde.X - b.Donde.X) < 6 && Math.Abs(a.Donde.Y - b.Donde.Y) < 6;
+    }
+
+    public static bool Prueba()
+    {
+        Func<int, uint, DatosRaton> clic = (x, hora) => new DatosRaton { Donde = new Win32.Punto { X = x, Y = 5 }, Hora = hora };
+        return EsDoble(clic(10, 1000), clic(12, 1300), 500) && !EsDoble(clic(10, 1000), clic(12, 1600), 500) && !EsDoble(clic(10, 1000), clic(40, 1300), 500) && !EsDoble(new DatosRaton(), clic(0, 100), 500);
+    }
+
     void MirarRaton()
     {
-        if (!mostrar) return;
+        if (!mostrar) { PonerGancho(false); return; }
         Win32.Punto p;
         if (!Win32.GetCursorPos(out p)) return;
         var punto = new Point(p.X, p.Y);
         bool dentro = celdas.Any(c => c.Caja.Contains(punto));
+        PonerGancho(p.Y >= ultimaBarra.Arriba && p.Y < ultimaBarra.Abajo && p.X < ultimaBarra.Bandeja);
 
         // Mientras se arrastra un icono se aparta el nuestro, para ver cómo se mueve el de verdad
         bool abajo = (Win32.GetAsyncKeyState(1) & 0x8000) != 0;
@@ -244,6 +308,15 @@ class Iconos
         if (reloj.Interval != ritmo) reloj.Interval = ritmo;
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct DatosRaton { public Win32.Punto Donde; public int Datos, Marcas; public uint Hora; public IntPtr Extra; }
+    delegate IntPtr PorRaton(int n, IntPtr que, IntPtr datos);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int cual, PorRaton f, IntPtr modulo, int hilo);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int n, IntPtr que, IntPtr datos);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string s);
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Win32.Punto p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int cual);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string s);
     [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h);
 }
@@ -276,6 +349,26 @@ static class Aplicacion
         }
         return id == "" ? "" : "Appid: " + id;
     }
+
+    // La última ventana que se usó de ese programa, en este escritorio. Cero si no tiene o no se sabe cuál es
+    public static IntPtr Delante(string id)
+    {
+        var hallada = IntPtr.Zero;
+        if (!id.StartsWith("Appid: ")) return hallada;
+        Win32.EnumWindows((h, l) =>
+        {
+            if (!Win32.IsWindowVisible(h) || !IsWindowEnabled(h) || Win32.Tapada(h) || (Win32.GetWindowLong(h, -20) & 0x08000080) != 0 || DeVentana(h) != id) return true;
+            hallada = h; // van de delante a atrás
+            return false;
+        }, IntPtr.Zero);
+        return hallada;
+    }
+
+    // Como pulsar su X: el programa puede preguntar si se guarda
+    public static void Cerrar(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
     // Trae su ventana si ya está abierto; si no, lo abre
     public static void Abrir(string id)

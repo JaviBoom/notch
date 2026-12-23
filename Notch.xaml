@@ -186,6 +186,7 @@
       <Border.ContextMenu>
         <ContextMenu x:Name="Menu">
           <MenuItem x:Name="Iconos" Header="Iconos propios a la izquierda" IsCheckable="True"/>
+          <MenuItem x:Name="Central" Header="Cerrar ventanas con el botón central" IsCheckable="True"/>
           <MenuItem x:Name="Mesa" Header="Portapapeles, archivos y notas" IsCheckable="True"/>
           <MenuItem x:Name="LetraBarra" Header="Letra de la canción en la barra" IsCheckable="True"/>
           <MenuItem x:Name="Atajo" Header="Silenciar el micrófono con Ctrl+Alt+M" IsCheckable="True"/>
@@ -245,6 +246,7 @@
         <StackPanel Grid.Column="1" Margin="14,2,0,0">
           <DockPanel>
             <StackPanel x:Name="Barras" DockPanel.Dock="Right" Orientation="Horizontal" Height="18" Margin="10,0,0,0"/>
+            <Button x:Name="Otro" DockPanel.Dock="Right" Content="&#xE8AB;" FontSize="13" Width="26" Height="26" Margin="4,-3,-4,-3" ToolTip="Pasar a otro reproductor" AutomationProperties.Name="Pasar a otro reproductor" Visibility="Collapsed"/>
             <TextBlock x:Name="Titulo" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <TextBlock x:Name="Artista" FontSize="12" Foreground="#A6A6A6" Margin="0,1,0,8" TextTrimming="CharacterEllipsis"/>
