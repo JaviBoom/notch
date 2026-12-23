@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (23 dic 2026, v0.20.1)
+## Estado (23 dic 2026, v0.21.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -20,7 +20,8 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada. Solo se pregunta si hay artista y dura entre 30 s y 12 min, para no mandar fuera los títulos de cualquier vídeo.
 - Batería de los cascos: la da Windows en el aparato "Hands-Free" (`ClaveCarga`). Se lee al abrir el panel de sonido o al cambiar de salida.
 - v0.19.0 (22 dic): iconos con detalle en el estilo Aero y la previsión de la semana en el panel del calendario (misma petición a Open-Meteo de antes, con 7 días). Los dibujos son vectores en `Aero.xaml`; la clave es la letra de Segoe Fluent Icons o el botón de Windows al que sustituyen. Los del tiempo salen en los dos estilos. También aleatorio y repetir en el panel de música (solo si el reproductor los permite; probados con uno de prueba) y «Avisar al llegar al 80 %» en el de batería, apagado de serie (`Avisar80`). En la Mesa, copiar un color de la pantalla (`ElegirColor`): una ventana casi invisible recoge el clic y se quita antes de mirar el píxel; probado que da el color exacto y que el clic no pasa abajo.
-- En la rama `boton-central` (23 dic), sin subir:
+- La idea de Javier es que la use más gente: cada cosa nueva se prueba también sin nada configurado (una copia con otra clave de registro) y con el estilo normal, no solo con Aero.
+- v0.21.0 (23 dic). Gasto igual que la v0.20.1, medido con las dos: 1,6-3 % de un núcleo en reposo y 8-11 % moviendo el ratón sin parar por los iconos:
   - Botón central en un icono: cierra la última ventana usada (`CierraCentral`, apagado de serie). Windows ya usa ese clic para abrir otra ventana, así que hace falta un gancho del ratón para quitárselo; solo está puesto con el ratón encima de la barra. Se cierra al soltar, y solo si se suelta en el mismo icono. Si no se sabe qué ventana es, el clic pasa a Windows.
   - Doble clic en el hueco: enseña el escritorio. Los dos necesitan los iconos propios puestos.
   - `OtroReproductor`: el elegido a mano manda hasta que se cierra o lleva un minuto parado mientras suena otro. Probado con dos reproductores falsos.
