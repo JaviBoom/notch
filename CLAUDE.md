@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (23 dic 2026, v0.21.0)
+## Estado (23 dic 2026, v0.22.0)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -27,7 +27,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
   - `OtroReproductor`: el elegido a mano manda hasta que se cierra o lleva un minuto parado mientras suena otro. Probado con dos reproductores falsos.
   - VPN en el panel de red (`EsVpn`): por el nombre del adaptador. Sin probar con una de verdad.
   - Avisos del gasto de Claude al 90 % y al renovarse (`AvisarLimite`). Probados con un archivo inventado.
-- Inglés (v0.22.0, rama `ingles`, 23 dic): `Idioma` y `Textos.cs`. El código y `Notch.xaml` siguen en español, y ese texto es la clave. Todo lo que se vea va con `Idioma.Tr("...")` y su línea en `Textos.cs`; si falta, sale en español. Los textos con partes se traducen a trozos, así que hay que pensar el orden en inglés. Manda el idioma de Windows, o `--idioma`. Los paneles, vistos en inglés en el portátil; en un Windows en inglés, sin probar.
+- Inglés (v0.22.0, 23 dic): `Idioma` y `Textos.cs`. El código y `Notch.xaml` siguen en español, y ese texto es la clave. Todo lo que se vea va con `Idioma.Tr("...")` y su línea en `Textos.cs`; si falta, sale en español. Los textos con partes se traducen a trozos, así que hay que pensar el orden en inglés. Manda el idioma de Windows, o `--idioma`. Los paneles, vistos en inglés en el portátil; en un Windows en inglés, sin probar.
 - Sin permiso para las notificaciones, el panel enseña un botón que lo pide o abre el ajuste (`PedirPermiso`). Sin probar en un PC que no lo tenga dado.
 - `.github/workflows/compilar.yml` compila y pasa la prueba en GitHub con cada subida. Al sacar versión hay que cambiar también `AssemblyVersion` en `Notch.cs`.
 - Icono de red cortado junto a la flecha de ocultos (v0.20.1): la parte derecha mide lo que deja Windows y lo nuestro ocupaba más. `Apretar` junta los iconos lo justo, hasta 10 puntos por zona. Probado quitándole 16 puntos de sitio; con el icono del wifi, sin ver (mide lo mismo que el del cable).
