@@ -93,3 +93,7 @@ Lo que copias se queda en la memoria mientras el programa está abierto: no se g
 La letra va a [LRCLIB](https://lrclib.net), mandando el título y el artista. Solo lo hace al abrir el panel de música (o con cada canción, si activas la letra en la barra) y si parece una canción (tiene artista y dura entre 30 segundos y 12 minutos).
 
 El tiempo se pide a [Open-Meteo](https://open-meteo.com), con el nombre de la ciudad al ponerla y después con su posición aproximada. El calendario se lee directamente de la dirección que pongas, que se guarda en tu PC.
+
+## Licencia
+
+[MIT](LICENSE): puedes usarla, cambiarla y compartirla, manteniendo el aviso con el autor.
