@@ -39,7 +39,7 @@ partial class Notch
         atajo.IsChecked = (int)(Registry.GetValue(ClaveNotch, "AtajoMicro", 0) ?? 0) == 1 && PonerAtajo(true);
         atajo.Click += (o, e) =>
         {
-            if (!PonerAtajo(atajo.IsChecked)) { atajo.IsChecked = false; Avisar("micro", "\uE720", "No se puede usar el atajo", "Ctrl+Alt+M ya es de otro programa", -1, null, 5); }
+            if (!PonerAtajo(atajo.IsChecked)) { atajo.IsChecked = false; Avisar("micro", "\uE720", Idioma.Tr("No se puede usar el atajo"), Idioma.Tr("Ctrl+Alt+M ya es de otro programa"), -1, null, 5); }
             Registry.SetValue(ClaveNotch, "AtajoMicro", atajo.IsChecked ? 1 : 0);
         };
         HwndSource.FromHwnd(ventana).AddHook(MensajeAtajo);
@@ -91,9 +91,9 @@ partial class Notch
         if (msg != 0x0312 || w.ToInt32() != 1) return IntPtr.Zero;
         hecho = true;
         bool? mudo = CambiarMicrofono();
-        if (mudo == null) Avisar("micro", "\uE720", "No hay micrófono", null, -1, null, 2.8);
+        if (mudo == null) Avisar("micro", "\uE720", Idioma.Tr("No hay micrófono"), null, -1, null, 2.8);
         // A pantalla completa no hay aviso: grave es silenciado y agudo, activado
-        else if (!Avisar("micro", mudo.Value ? "\uEC54" : "\uE720", "Micrófono", mudo.Value ? "Silenciado" : "Activado", -1, null, 1.8)) Task.Run(() => Console.Beep(mudo.Value ? 330 : 660, 120));
+        else if (!Avisar("micro", mudo.Value ? "\uEC54" : "\uE720", Idioma.Tr("Micrófono"), mudo.Value ? Idioma.Tr("Silenciado") : Idioma.Tr("Activado"), -1, null, 1.8)) Task.Run(() => Console.Beep(mudo.Value ? 330 : 660, 120));
         return IntPtr.Zero;
     }
 
@@ -108,18 +108,18 @@ partial class Notch
 
     async void LeerUso()
     {
-        var uso = await Task.Run(() => Usando("microphone").Select(p => "Micrófono: " + p).Concat(Usando("webcam").Select(p => "Cámara: " + p)).ToList());
+        var uso = await Task.Run(() => Usando("microphone").Select(p => Idioma.Tr("Micrófono: ") + p).Concat(Usando("webcam").Select(p => Idioma.Tr("Cámara: ") + p)).ToList());
         var antes = usoAntes;
         usoAntes = new HashSet<string>(uso);
         if (antes != null && antes.SetEquals(usoAntes)) return;
         Ver("PuntoUso", uso.Count > 0);
-        bool camara = uso.Any(u => u.StartsWith("Cámara"));
+        bool camara = uso.Any(u => u.StartsWith(Idioma.Tr("Cámara")));
         El<System.Windows.Shapes.Ellipse>("PuntoUso").Fill = new System.Windows.Media.SolidColorBrush(camara ? Equipo.Verde : Equipo.Naranja);
         Escribir("EnUso", string.Join("\n", uso));
         var nuevo = antes == null ? null : uso.LastOrDefault(u => !antes.Contains(u));
         if (nuevo == null) return;
-        bool esCamara = nuevo.StartsWith("Cámara");
-        Avisar("uso", esCamara ? "\uE722" : "\uE720", nuevo.Substring(nuevo.IndexOf(": ") + 2), esCamara ? "Usa la cámara" : "Usa el micrófono", -1, null, 2.8);
+        bool esCamara = nuevo.StartsWith(Idioma.Tr("Cámara"));
+        Avisar("uso", esCamara ? "\uE722" : "\uE720", nuevo.Substring(nuevo.IndexOf(": ") + 2), esCamara ? Idioma.Tr("Usa la cámara") : Idioma.Tr("Usa el micrófono"), -1, null, 2.8);
     }
 
     static List<string> Usando(string que)
@@ -167,7 +167,7 @@ partial class Notch
             {
                 if (!EsProvisional(e.OldFullPath) || EsProvisional(e.FullPath)) return;
                 string ruta = e.FullPath;
-                win.Dispatcher.BeginInvoke(new Action(() => Avisar("descarga", "\uE896", Path.GetFileName(ruta), "Descargado", -1, null, 6, () => AbrirDescarga(ruta))));
+                win.Dispatcher.BeginInvoke(new Action(() => Avisar("descarga", "\uE896", Path.GetFileName(ruta), Idioma.Tr("Descargado"), -1, null, 6, () => AbrirDescarga(ruta))));
             };
             descargas.EnableRaisingEvents = true;
         }
@@ -208,9 +208,9 @@ partial class Notch
         if (puesto)
         {
             var d = (await Task.Run(() => Usb())).FirstOrDefault(x => x.Letra == letra);
-            if (d != null) Avisar("usb", "\uE88E", d.Nombre, Equipo.Gigas(d.Libre) + " libres de " + Equipo.Gigas(d.Total), -1, null, 5, () => Process.Start("explorer.exe", letra));
+            if (d != null) Avisar("usb", "\uE88E", d.Nombre, Equipo.Gigas(d.Libre) + Idioma.Tr(" libres de ") + Equipo.Gigas(d.Total), -1, null, 5, () => Process.Start("explorer.exe", letra));
         }
-        else if (expulsando.Remove(letra)) Avisar("usb", "\uE88E", "Ya puedes quitar el USB", null, -1, null, 4);
+        else if (expulsando.Remove(letra)) Avisar("usb", "\uE88E", Idioma.Tr("Ya puedes quitar el USB"), null, -1, null, 4);
         if (vista == Vista.Equipo) PintarUsb();
     }
 
@@ -235,11 +235,11 @@ partial class Notch
         {
             var d = uno;
             var fila = new DockPanel { Height = 28 };
-            var fuera = new Button { Style = (Style)win.FindResource("Texto"), Content = expulsando.Contains(d.Letra) ? "Expulsando" : "Expulsar", IsEnabled = !expulsando.Contains(d.Letra), FontSize = 12, Height = 22 };
+            var fuera = new Button { Style = (Style)win.FindResource("Texto"), Content = expulsando.Contains(d.Letra) ? Idioma.Tr("Expulsando") : Idioma.Tr("Expulsar"), IsEnabled = !expulsando.Contains(d.Letra), FontSize = 12, Height = 22 };
             fuera.Click += (o, e) => Expulsar(d.Letra);
             DockPanel.SetDock(fuera, Dock.Right);
             fila.Children.Add(fuera);
-            var libre = new TextBlock { Text = Equipo.Gigas(d.Libre) + " libres", FontSize = 12, Foreground = Gris, Margin = new Thickness(10, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            var libre = new TextBlock { Text = Equipo.Gigas(d.Libre) + Idioma.Tr(" libres"), FontSize = 12, Foreground = Gris, Margin = new Thickness(10, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(libre, Dock.Right);
             fila.Children.Add(libre);
             fila.Children.Add(new TextBlock { Text = d.Nombre, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
@@ -264,7 +264,7 @@ partial class Notch
             win.Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!expulsando.Remove(letra)) return; // se quitó bien
-                Avisar("usb", "\uE88E", "No se puede quitar todavía", "Algún programa lo está usando", -1, null, 4);
+                Avisar("usb", "\uE88E", Idioma.Tr("No se puede quitar todavía"), Idioma.Tr("Algún programa lo está usando"), -1, null, 4);
                 if (vista == Vista.Equipo) PintarUsb();
             }));
         }) { IsBackground = true };
@@ -294,7 +294,7 @@ partial class Notch
     {
         if (encendidaHasta != null && DateTime.Now > encendidaHasta) { DejarEncendida(false); return; }
         var b = El<Button>("Encendida");
-        b.Content = encendidaHasta == null ? "No apagar la pantalla (2 horas)" : "Pantalla encendida, quedan " + Duracion((int)(encendidaHasta.Value - DateTime.Now).TotalSeconds + 59);
+        b.Content = encendidaHasta == null ? Idioma.Tr("No apagar la pantalla (2 horas)") : Idioma.Tr("Pantalla encendida, quedan ") + Duracion((int)(encendidaHasta.Value - DateTime.Now).TotalSeconds + 59);
         b.Background = encendidaHasta == null ? Apagado : Encendido;
     }
 
@@ -317,7 +317,7 @@ partial class Notch
             if (k != null) foreach (var n in k.GetValueNames()) dias[n] = k.GetValue(n) as int? ?? 0;
         int hoy = Estudiado(dias, DateTime.Today, DateTime.Today), semana = Estudiado(dias, DateTime.Today.AddDays(-Hueco(DateTime.Today)), DateTime.Today);
         PintarSemana(dias);
-        Escribir("EstudioTotal", semana == 0 ? "" : "Hoy " + Duracion(hoy * 60) + ", esta semana " + Duracion(semana * 60));
+        Escribir("EstudioTotal", semana == 0 ? "" : Idioma.Tr("Hoy ") + Duracion(hoy * 60) + Idioma.Tr(", esta semana ") + Duracion(semana * 60));
     }
 
     // De lunes a domingo, con el día más largo arriba del todo
@@ -332,7 +332,7 @@ partial class Notch
             {
                 Width = 6, Height = 3 + 23.0 * minutos[i] / Math.Max(1, minutos.Max()), Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom,
                 Background = lunes.AddDays(i) == DateTime.Today ? Encendido : minutos[i] > 0 ? Gris : Apagado,
-                ToolTip = Es.DateTimeFormat.GetDayName(lunes.AddDays(i).DayOfWeek) + ", " + (minutos[i] == 0 ? "nada" : Duracion(minutos[i] * 60))
+                ToolTip = Es.DateTimeFormat.GetDayName(lunes.AddDays(i).DayOfWeek) + ", " + (minutos[i] == 0 ? Idioma.Tr("nada") : Duracion(minutos[i] * 60))
             });
         Ver("SemanaEstudio", minutos.Max() > 0);
     }
@@ -345,7 +345,7 @@ partial class Notch
     {
         double libres = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).TotalFreeSpace;
         if (libres > 15e9) discoAvisado = false;
-        else if (libres < 10e9 && !discoAvisado) discoAvisado = Avisar("disco", "\uEDA2", "Queda poco sitio en el disco", Equipo.Gigas(libres) + " libres", -1, null, 8, () => AbrirWindows("ms-settings:storagesense"));
+        else if (libres < 10e9 && !discoAvisado) discoAvisado = Avisar("disco", "\uEDA2", Idioma.Tr("Queda poco sitio en el disco"), Equipo.Gigas(libres) + Idioma.Tr(" libres"), -1, null, 8, () => AbrirWindows("ms-settings:storagesense"));
     }
 
     static int Estudiado(Dictionary<string, int> dias, DateTime desde, DateTime hasta)
@@ -370,7 +370,7 @@ partial class Notch
             if (suyas.Count == 0) return;
             int carga = suyas[0].Value;
             if (carga > 30) cascosAvisados = false;
-            else if (carga <= 20 && !cascosAvisados) cascosAvisados = Avisar("cascos", "\uE7F6", suyas[0].Key, "Les queda poca batería", -1, carga + " %", 5);
+            else if (carga <= 20 && !cascosAvisados) cascosAvisados = Avisar("cascos", "\uE7F6", suyas[0].Key, Idioma.Tr("Les queda poca batería"), -1, carga + " %", 5);
         }
         catch (Exception) { } // se han desconectado mientras se leía
     }
@@ -382,7 +382,7 @@ partial class Notch
     void LeerMayusculas()
     {
         bool si = (GetKeyState(0x14) & 1) == 1;
-        if (mayusculasAntes != null && si != mayusculasAntes) Avisar("mayusculas", "\uE8D2", "Mayúsculas", si ? "Activadas" : "Desactivadas", -1, null, 1.6);
+        if (mayusculasAntes != null && si != mayusculasAntes) Avisar("mayusculas", "\uE8D2", Idioma.Tr("Mayúsculas"), si ? Idioma.Tr("Activadas") : Idioma.Tr("Desactivadas"), -1, null, 1.6);
         mayusculasAntes = si;
     }
 
@@ -405,12 +405,12 @@ partial class Notch
             Escribir("TiempoMini", grados);
             El<Image>("Cielo").Source = Aero.Tiempo(Dibujo((int)ahora.GetNamedNumber("weather_code"), ahora.GetNamedNumber("is_day", 1) == 0));
             Ver("Cielo", true);
-            Escribir("Tiempo", ciudad + ", " + grados + "\n" + Cielo((int)ahora.GetNamedNumber("weather_code")) + "\nDe " + redondo("temperature_2m_min") + "° a " + redondo("temperature_2m_max") + "°, lluvia " + redondo("precipitation_probability_max") + " %");
+            Escribir("Tiempo", ciudad + ", " + grados + "\n" + Cielo((int)ahora.GetNamedNumber("weather_code")) + Idioma.Tr("\nDe ") + redondo("temperature_2m_min") + Idioma.Tr("° a ") + redondo("temperature_2m_max") + Idioma.Tr("°, lluvia ") + redondo("precipitation_probability_max") + " %");
             PintarPrevision(dia);
             ultimoTiempo = DateTime.Now;
             proximoTiempo = DateTime.Now.AddMinutes(30);
             int falta = Lluvia(o.GetNamedObject("minutely_15").GetNamedArray("precipitation").Select(x => x.ValueType == JsonValueType.Number ? x.GetNumber() : 0).ToArray());
-            if (falta > 0 && DateTime.Now - lluviaAvisada > TimeSpan.FromHours(3) && Avisar("lluvia", "\uE753", "Va a llover", "En menos de " + (falta == 60 ? "una hora" : falta + " minutos"), -1, null, 6)) lluviaAvisada = DateTime.Now;
+            if (falta > 0 && DateTime.Now - lluviaAvisada > TimeSpan.FromHours(3) && Avisar("lluvia", "\uE753", Idioma.Tr("Va a llover"), Idioma.Tr("En menos de ") + (falta == 60 ? Idioma.Tr("una hora") : falta + Idioma.Tr(" minutos")), -1, null, 6)) lluviaAvisada = DateTime.Now;
         }
         catch (Exception) // sin internet: se prueba al minuto, y si el dato es viejo se quita
         {
@@ -430,9 +430,9 @@ partial class Notch
         {
             var dia = DateTime.ParseExact(dias.GetNamedArray("time").GetStringAt((uint)i), "yyyy-MM-dd", CultureInfo.InvariantCulture);
             int codigo = (int)numero("weather_code", i), lluvia = (int)numero("precipitation_probability_max", i);
-            var uno = new StackPanel { ToolTip = Mayuscula(dia.ToString("dddd", Es)) + ": " + Cielo(codigo).ToLower() + ", lluvia " + lluvia + " %" };
+            var uno = new StackPanel { ToolTip = Mayuscula(dia.ToString("dddd", Es)) + ": " + Cielo(codigo).ToLower() + Idioma.Tr(", lluvia ") + lluvia + " %" };
             Action<string, double, Brush> poner = (texto, tam, tinta) => uno.Children.Add(new TextBlock { Text = texto, FontSize = tam, Foreground = tinta, HorizontalAlignment = HorizontalAlignment.Center });
-            poner(dia == DateTime.Today ? "Hoy" : dia.ToString("ddd", Es).Replace(".", ""), 11, Gris);
+            poner(dia == DateTime.Today ? Idioma.Tr("Hoy") : dia.ToString("ddd", Es).Replace(".", ""), 11, Gris);
             uno.Children.Add(new Image { Source = Aero.Tiempo(Dibujo(codigo)), Width = 28, Height = 28, Margin = new Thickness(0, 3, 0, 1) });
             poner(Math.Round(numero("temperature_2m_max", i)) + "°", 13, Brushes.White);
             poner(Math.Round(numero("temperature_2m_min", i)) + "°", 11, Gris);
@@ -458,7 +458,7 @@ partial class Notch
     // Códigos de la Organización Meteorológica Mundial
     static string Cielo(int c)
     {
-        return c == 0 ? "Despejado" : c <= 2 ? "Algunas nubes" : c == 3 ? "Nublado" : c <= 48 ? "Niebla" : c <= 57 ? "Llovizna" : c <= 67 ? "Lluvia" : c <= 77 ? "Nieve" : c <= 82 ? "Chubascos" : c <= 86 ? "Nieve" : "Tormenta";
+        return c == 0 ? Idioma.Tr("Despejado") : c <= 2 ? Idioma.Tr("Algunas nubes") : c == 3 ? Idioma.Tr("Nublado") : c <= 48 ? Idioma.Tr("Niebla") : c <= 57 ? Idioma.Tr("Llovizna") : c <= 67 ? Idioma.Tr("Lluvia") : c <= 77 ? Idioma.Tr("Nieve") : c <= 82 ? Idioma.Tr("Chubascos") : c <= 86 ? Idioma.Tr("Nieve") : Idioma.Tr("Tormenta");
     }
 
     // Con un decimal (unos 10 km) basta: no hace falta mandar el sitio exacto. Vacío la quita
@@ -467,7 +467,7 @@ partial class Notch
         try
         {
             if (nombre.Trim() == "") { Registry.SetValue(ClaveNotch, "Ciudad", ""); return 0; }
-            string texto = Task.Run(() => web.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=" + Uri.EscapeDataString(nombre))).Result;
+            string texto = Task.Run(() => web.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=1&language=" + Es.TwoLetterISOLanguageName + "&name=" + Uri.EscapeDataString(nombre))).Result;
             var c = JsonObject.Parse(texto).GetNamedArray("results").GetObjectAt(0);
             Registry.SetValue(ClaveNotch, "Sitio", string.Format(CultureInfo.InvariantCulture, "latitude={0:0.0}&longitude={1:0.0}", c.GetNamedNumber("latitude"), c.GetNamedNumber("longitude")));
             Registry.SetValue(ClaveNotch, "Ciudad", c.GetNamedString("name"));
@@ -512,9 +512,9 @@ partial class Notch
 
         El<TextBlock>(cual + "Mini").Text = hay ? gastado + " %" : "–";
         El<TextBlock>(cual + "Valor").Text = hay ? gastado + " %" : "–";
-        El<TextBlock>(cual + "Detalle").Text = !hay ? "Sin datos" : cuando == null ? "" : cuando <= ahora ? "Ya se ha renovado"
-            : "Se renueva " + (cuando.Value.Date == ahora.Date ? "" : "el " + cuando.Value.ToString("dddd", Es) + " ") + "a las " + cuando.Value.ToString("H:mm", Es)
-                + (cuando - ahora < TimeSpan.FromHours(24) ? ", en " + Duracion((int)(cuando.Value - ahora).TotalSeconds) : "");
+        El<TextBlock>(cual + "Detalle").Text = !hay ? Idioma.Tr("Sin datos") : cuando == null ? "" : cuando <= ahora ? Idioma.Tr("Ya se ha renovado")
+            : Idioma.Tr("Se renueva ") + (cuando.Value.Date == ahora.Date ? "" : Idioma.Tr("el ") + cuando.Value.ToString("dddd", Es) + " ") + Idioma.Tr("a las ") + cuando.Value.ToString("H:mm", Es)
+                + (cuando - ahora < TimeSpan.FromHours(24) ? Idioma.Tr(", en ") + Duracion((int)(cuando.Value - ahora).TotalSeconds) : "");
         var aviso = gastado >= 90 ? new SolidColorBrush(Pila.Rojo) : gastado >= 75 ? new SolidColorBrush(Equipo.Naranja) : null;
         foreach (var b in new[] { El<Border>(cual + "MiniNivel"), El<Border>(cual + "Nivel") })
         {
@@ -534,11 +534,11 @@ partial class Notch
     {
         int antes;
         if (!gastoVisto.TryGetValue(cual, out antes)) antes = gastado; // al arrancar no se cuenta nada
-        string que = CambioLimite(antes, gastado), nombre = cual == "Horas" ? "Las 5 horas" : "La semana";
+        string que = CambioLimite(antes, gastado), nombre = cual == "Horas" ? Idioma.Tr("Las 5 horas") : Idioma.Tr("La semana");
         string hora = cuando == null ? "" : cuando.Value.ToString(cuando.Value.Date == DateTime.Today ? "H:mm" : "dddd H:mm", Es);
         // Si ahora no se puede enseñar, se deja para la próxima vuelta
-        if (que == "mucho" && !Avisar("limite", "\uE7BA", "Claude al " + gastado + " %", nombre + (hora == "" ? "" : ", hasta " + (cuando.Value.Date == DateTime.Today ? "las " : "el ") + hora), -1, null, 8)) return;
-        if (que == "renovado" && !Avisar("limite", "\uE73E", "Claude renovado", nombre + (cual == "Horas" ? ", de nuevo enteras" : ", de nuevo entera"), -1, null, 8)) return;
+        if (que == "mucho" && !Avisar("limite", "\uE7BA", Idioma.Tr("Claude al ") + gastado + " %", nombre + (hora == "" ? "" : (cuando.Value.Date == DateTime.Today ? Idioma.Tr(", hasta las ") : Idioma.Tr(", hasta el ")) + hora), -1, null, 8)) return;
+        if (que == "renovado" && !Avisar("limite", "\uE73E", Idioma.Tr("Claude renovado"), nombre + (cual == "Horas" ? Idioma.Tr(", de nuevo enteras") : Idioma.Tr(", de nuevo entera")), -1, null, 8)) return;
         gastoVisto[cual] = gastado;
     }
 
@@ -581,16 +581,16 @@ partial class Notch
         string texto;
         try { texto = File.ReadAllText(ArchivoEspera); }
         catch (IOException) { return; } // se está escribiendo: a la próxima
-        if (Avisar("claude", "\uE9CE", "Claude te necesita", QuePide(texto), -1, null, 8)) esperaVista = de;
+        if (Avisar("claude", "\uE9CE", Idioma.Tr("Claude te necesita"), QuePide(texto), -1, null, 8)) esperaVista = de;
         else if (DateTime.UtcNow - de > TimeSpan.FromMinutes(2)) esperaVista = de; // no había sitio, y ya es tarde para contarlo
     }
 
     static string QuePide(string texto)
     {
         JsonObject o;
-        if (!JsonObject.TryParse(texto, out o)) return "Espera tu respuesta";
+        if (!JsonObject.TryParse(texto, out o)) return Idioma.Tr("Espera tu respuesta");
         string carpeta = o.ContainsKey("cwd") && o["cwd"].ValueType == JsonValueType.String ? Path.GetFileName(o.GetNamedString("cwd").TrimEnd('\\', '/')) : "";
-        return carpeta == "" ? "Espera tu permiso" : "Espera tu permiso en " + carpeta;
+        return carpeta == "" ? Idioma.Tr("Espera tu permiso") : Idioma.Tr("Espera tu permiso en ") + carpeta;
     }
 
     async void MirarClaude()
@@ -608,7 +608,7 @@ partial class Notch
             porContar.RemoveAll(x => ahora - x.Fin > TimeSpan.FromMinutes(2)); // no había sitio, y ya es tarde para contarlo
             if (porContar.Count == 0 || islaQue == "claude") return; // de uno en uno
             var t = porContar[0];
-            if (Avisar("claude", "\uE73E", "Claude ha terminado", t.Titulo == "" ? "Ha tardado " + Duracion((int)t.Dura.TotalSeconds) : t.Titulo, -1, null, 6)) porContar.RemoveAt(0);
+            if (Avisar("claude", "\uE73E", Idioma.Tr("Claude ha terminado"), t.Titulo == "" ? Idioma.Tr("Ha tardado ") + Duracion((int)t.Dura.TotalSeconds) : t.Titulo, -1, null, 6)) porContar.RemoveAt(0);
         }
         catch (Exception) { } // no está instalado, o el archivo se está escribiendo: se vuelve a mirar en tres segundos
         finally { mirandoClaude = false; }
@@ -656,7 +656,7 @@ partial class Notch
     {
         const string fin = "{\"type\":\"system\",\"subtype\":\"turn_duration\",\"durationMs\":90000,\"timestamp\":\"2026-12-22T08:00:00.000Z\"}";
         var t = LeerTurno(new[] { "resto cortado\"turn_duration\"", "{\"type\":\"ai-title\",\"aiTitle\":\"Mi tarea\"}", fin, "{\"type\":\"user\",\"message\":\"habla de \\\"turn_duration\\\"\"}", "" });
-        return QuePide("{\"cwd\":\"C:\\\\x\\\\notch\"}") == "Espera tu permiso en notch" && QuePide("{}") == "Espera tu permiso" && QuePide("") == "Espera tu respuesta"
+        return QuePide("{\"cwd\":\"C:\\\\x\\\\notch\"}") == "Espera tu permiso en notch" && QuePide("{}") == Idioma.Tr("Espera tu permiso") && QuePide("") == Idioma.Tr("Espera tu respuesta")
             && t != null && t.Titulo == "Mi tarea" && t.Dura == TimeSpan.FromSeconds(90) && t.Fin == new DateTime(2026, 12, 22, 8, 0, 0)
             && LeerTurno(new[] { "{\"type\":\"user\",\"x\":\"turn_duration\"}", "" }) == null;
     }
@@ -671,7 +671,7 @@ partial class Notch
             && CambioLimite(89, 90) == "mucho" && CambioLimite(91, 95) == "" && CambioLimite(92, 0) == "renovado" && CambioLimite(40, 0) == "" && CambioLimite(95, 95) == ""
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
-            && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta" && new[] { 0, 2, 3, 45, 61, 75, 80, 86, 95 }.All(c => Aero.Tiempo(Dibujo(c)) != null && Aero.Tiempo(Dibujo(c, true)) != null);
+            && Cielo(0) == Idioma.Tr("Despejado") && Cielo(3) == Idioma.Tr("Nublado") && Cielo(61) == Idioma.Tr("Lluvia") && Cielo(95) == Idioma.Tr("Tormenta") && new[] { 0, 2, 3, 45, 61, 75, 80, 86, 95 }.All(c => Aero.Tiempo(Dibujo(c)) != null && Aero.Tiempo(Dibujo(c, true)) != null);
     }
 
     [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle clave, bool todo, int que, IntPtr aviso, bool aparte);

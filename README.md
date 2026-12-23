@@ -1,5 +1,7 @@
 # Notch
 
+[Read this in English](README.en.md)
+
 Una barra de tareas propia para Windows 11, con la música, la batería, el sonido y las notificaciones a mano. Va encima de la de Windows y, si la cierras, vuelve la de siempre.
 
 **[Descargar la última versión](https://github.com/JaviBoom/notch/releases/latest)** · Windows 11 · gratis · en pruebas
@@ -53,7 +55,7 @@ Las capturas son de la interfaz de verdad, con datos inventados.
 
 ## Descargar
 
-Está en pruebas: de momento solo se ha probado en un portátil con Windows 11 de 64 bits en español. En otro idioma puede que algo no salga, como los puntos de las ventanas abiertas.
+Está en pruebas: de momento solo se ha probado en un portátil con Windows 11 de 64 bits en español. En un Windows en otro idioma sale en inglés, y puede que falten cosas, como los puntos de las ventanas abiertas. El idioma se puede elegir con `Notch.exe --idioma es` o `Notch.exe --idioma en`, cerrándola y volviéndola a abrir.
 
 1. Baja el zip de la [última versión](https://github.com/JaviBoom/notch/releases/latest) y descomprímelo en una carpeta que no vayas a mover.
 2. Abre `Notch.exe`. No hay que instalar nada.

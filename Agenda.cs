@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -18,7 +18,7 @@ static class Agenda
 {
     class Suceso
     {
-        public string Id = "", Regla, Titulo = "(Sin título)";
+        public string Id = "", Regla, Titulo = Idioma.Tr("(Sin título)");
         public DateTime? Inicio, Sustituye; // Sustituye: es un cambio en un solo día de una cita que se repite
         public bool TodoElDia, Cancelado;
         public readonly HashSet<DateTime> Salvo = new HashSet<DateTime>();
@@ -139,7 +139,7 @@ partial class Notch
             Uri u;
             if (!Uri.TryCreate(enlace, UriKind.Absolute, out u) || u.Scheme != "https" || !u.AbsolutePath.EndsWith(".ics"))
             {
-                Avisar("agenda", "\uE787", "Copia antes el enlace", "La dirección secreta iCal de Google", -1, null, 5);
+                Avisar("agenda", "\uE787", Idioma.Tr("Copia antes el enlace"), Idioma.Tr("La dirección secreta iCal de Google"), -1, null, 5);
                 return;
             }
         }
@@ -163,9 +163,9 @@ partial class Notch
             if (enlace != EnlaceAgenda()) return; // lo han quitado mientras tanto
             citas = leidas;
             PintarCitas();
-            if (contarlo) Avisar("agenda", "\uE787", "Calendario puesto", citas.Count(c => c.Inicio >= hoy) + " citas en los próximos 4 meses", -1, null, 4);
+            if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("Calendario puesto"), citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"), -1, null, 4);
         }
-        catch (Exception) { if (contarlo) Avisar("agenda", "\uE787", "No se puede leer el calendario", "Mira el enlace o la conexión", -1, null, 5); }
+        catch (Exception) { if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("No se puede leer el calendario"), Idioma.Tr("Mira el enlace o la conexión"), -1, null, 5); }
         finally { leyendoAgenda = false; }
     }
 
@@ -174,14 +174,14 @@ partial class Notch
         if (DateTime.Now - agendaLeida > TimeSpan.FromMinutes(animar ? 15 : 30)) LeerAgenda(false);
         var ahora = DateTime.Now;
         var pronto = citas.FirstOrDefault(c => !c.TodoElDia && c.Inicio > ahora && c.Inicio - ahora <= TimeSpan.FromMinutes(15) && !citasAvisadas.Contains(c.Inicio.Ticks + c.Titulo));
-        if (pronto != null && Avisar("cita", "\uE787", pronto.Titulo, "En " + Math.Ceiling((pronto.Inicio - ahora).TotalMinutes) + " min, a las " + pronto.Inicio.ToString("H:mm", Es), -1, null, 8)) citasAvisadas.Add(pronto.Inicio.Ticks + pronto.Titulo);
+        if (pronto != null && Avisar("cita", "\uE787", pronto.Titulo, Idioma.Tr("En ") + Math.Ceiling((pronto.Inicio - ahora).TotalMinutes) + Idioma.Tr(" min, a las ") + pronto.Inicio.ToString("H:mm", Es), -1, null, 8)) citasAvisadas.Add(pronto.Inicio.Ticks + pronto.Titulo);
     }
 
     // Las cuatro próximas y, si no está entre ellas, el próximo examen
     static List<Cita> Proximas(List<Cita> todas, DateTime ahora)
     {
         var quedan = todas.Where(c => c.TodoElDia ? c.Inicio >= ahora.Date : c.Inicio > ahora.AddMinutes(-15)).ToList();
-        var examen = quedan.FirstOrDefault(c => Regex.IsMatch(c.Titulo, @"\b(examen|parcial)\b", RegexOptions.IgnoreCase));
+        var examen = quedan.FirstOrDefault(c => Regex.IsMatch(c.Titulo, @"\b(examen|parcial|exam|midterm)\b", RegexOptions.IgnoreCase));
         return quedan.Take(4).Union(examen == null ? new Cita[0] : new[] { examen }).ToList();
     }
 
@@ -202,7 +202,7 @@ partial class Notch
         foreach (var c in Proximas(citas, ahora))
         {
             int faltan = (c.Inicio.Date - ahora.Date).Days;
-            string dia = faltan == 0 ? "Hoy" : faltan == 1 ? "Mañana" : c.Inicio.ToString("ddd d MMM", Es).Replace(".", "") + ", " + faltan + " días";
+            string dia = faltan == 0 ? Idioma.Tr("Hoy") : faltan == 1 ? Idioma.Tr("Mañana") : c.Inicio.ToString("ddd d MMM", Es).Replace(".", "") + ", " + faltan + Idioma.Tr(" días");
             var fila = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
             var cuando = new TextBlock { Text = dia + (c.TodoElDia ? "" : ", " + c.Inicio.ToString("H:mm", Es)), FontSize = 12, Foreground = Gris, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(cuando, Dock.Right);

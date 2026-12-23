@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -14,7 +14,7 @@ static class Equipo
     public class Programa { public string Proceso, Nombre; public bool SePuedeCerrar; public ImageSource Icono; public double Bytes; }
 
     public static readonly Color Azul = Color.FromRgb(0x0A, 0x84, 0xFF), Verde = Color.FromRgb(0x30, 0xD1, 0x58), Naranja = Color.FromRgb(0xFF, 0x9F, 0x0A);
-    static readonly CultureInfo Es = new CultureInfo("es-ES");
+    static CultureInfo Es { get { return Idioma.Cultura; } }
     static long paradoAntes, totalAntes;
     static double ultimo;
 

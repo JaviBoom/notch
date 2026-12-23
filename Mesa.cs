@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -222,7 +222,7 @@ partial class Notch
         EnSta(() =>
         {
             if (c.Texto != null) Clipboard.SetDataObject(c.Texto, true); else Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, DePng(c.Imagen, 0)), true);
-            win.Dispatcher.BeginInvoke(new Action(() => Avisar("copiado", "\uE8C8", "Copiado", c.Texto == null ? "Imagen" : UnaLinea(c.Texto), -1, null, 1.8)));
+            win.Dispatcher.BeginInvoke(new Action(() => Avisar("copiado", "\uE8C8", Idioma.Tr("Copiado"), c.Texto == null ? Idioma.Tr("Imagen") : UnaLinea(c.Texto), -1, null, 1.8)));
         });
     }
 
@@ -233,7 +233,7 @@ partial class Notch
         try
         {
             var lector = OcrEngine.TryCreateFromUserProfileLanguages();
-            if (lector == null) { Avisar("texto", "\uE8D2", "No se puede leer", "Windows no tiene el lector de texto", -1, null, 4); return; }
+            if (lector == null) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), Idioma.Tr("Windows no tiene el lector de texto"), -1, null, 4); return; }
             using (var flujo = new Windows.Storage.Streams.InMemoryRandomAccessStream())
             {
                 using (var escribe = new Windows.Storage.Streams.DataWriter(flujo)) { escribe.WriteBytes(png); await escribe.StoreAsync().Esperar(); escribe.DetachStream(); }
@@ -243,12 +243,12 @@ partial class Notch
                 {
                     var leido = await lector.RecognizeAsync(mapa).Esperar();
                     string texto = string.Join("\r\n", leido.Lines.Select(x => x.Text));
-                    if (texto == "") Avisar("texto", "\uE8D2", "No hay texto", "En lo que has recortado", -1, null, 3);
+                    if (texto == "") Avisar("texto", "\uE8D2", Idioma.Tr("No hay texto"), Idioma.Tr("En lo que has recortado"), -1, null, 3);
                     else Copiar(new Copiado { Texto = texto });
                 }
             }
         }
-        catch (Exception) { Avisar("texto", "\uE8D2", "No se puede leer", "Prueba con un trozo más pequeño", -1, null, 4); } // demasiado grande o a medias
+        catch (Exception) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), "Prueba con un trozo más pequeño", -1, null, 4); } // demasiado grande o a medias
     }
 
     // ---- Notas y recordatorios
@@ -256,18 +256,18 @@ partial class Notch
     // "en 20 min sacar la pizza", "en 1 h: llamar", "a las 18:30 entreno". Lo demás es una nota
     static Nota Apuntada(string texto, DateTime ahora)
     {
-        var m = Regex.Match(texto, @"^(?:en|dentro de)\s+(\d{1,3})\s*(minutos?|mins?|m|horas?|h)\b[\s,:.]*(.*)$", RegexOptions.IgnoreCase);
+        var m = Regex.Match(texto, @"^(?:en|dentro de|in)\s+(\d{1,3})\s*(minutos?|minutes?|mins?|m|horas?|hours?|h)\b[\s,:.]*(.*)$", RegexOptions.IgnoreCase);
         if (m.Success)
         {
             int n = int.Parse(m.Groups[1].Value);
-            return new Nota { Cuando = ahora.AddMinutes(m.Groups[2].Value.ToLower()[0] == 'h' ? n * 60 : n), Texto = m.Groups[3].Value == "" ? "Es la hora" : m.Groups[3].Value };
+            return new Nota { Cuando = ahora.AddMinutes(m.Groups[2].Value.ToLower()[0] == 'h' ? n * 60 : n), Texto = m.Groups[3].Value == "" ? Idioma.Tr("Es la hora") : m.Groups[3].Value };
         }
-        m = Regex.Match(texto, @"^a las?\s+(\d{1,2})(?:[:.](\d{2}))?\b[\s,:.]*(.*)$", RegexOptions.IgnoreCase);
+        m = Regex.Match(texto, @"^(?:a las?|at)\s+(\d{1,2})(?:[:.](\d{2}))?\b[\s,:.]*(.*)$", RegexOptions.IgnoreCase);
         int h, min = 0;
         if (m.Success && (h = int.Parse(m.Groups[1].Value)) < 24 && (m.Groups[2].Value == "" || (min = int.Parse(m.Groups[2].Value)) < 60))
         {
             var cuando = ahora.Date.AddHours(h).AddMinutes(min);
-            return new Nota { Cuando = cuando <= ahora ? cuando.AddDays(1) : cuando, Texto = m.Groups[3].Value == "" ? "Es la hora" : m.Groups[3].Value };
+            return new Nota { Cuando = cuando <= ahora ? cuando.AddDays(1) : cuando, Texto = m.Groups[3].Value == "" ? Idioma.Tr("Es la hora") : m.Groups[3].Value };
         }
         return new Nota { Texto = texto };
     }
@@ -276,7 +276,7 @@ partial class Notch
     {
         var toca = notas.Where(n => n.Cuando != DateTime.MinValue && n.Cuando <= DateTime.Now).OrderBy(n => n.Cuando).FirstOrDefault();
         if (toca == null || islaQue == "recordatorio") return; // de uno en uno
-        if (!Avisar("recordatorio", "\uEA8F", toca.Texto, "Recordatorio de las " + toca.Cuando.ToString("H:mm", Es), -1, null, 12, () => { })) return; // no hay sitio: se prueba otra vez en un segundo
+        if (!Avisar("recordatorio", "\uEA8F", toca.Texto, Idioma.Tr("Recordatorio de las ") + toca.Cuando.ToString("H:mm", Es), -1, null, 12, () => { })) return; // no hay sitio: se prueba otra vez en un segundo
         System.Media.SystemSounds.Asterisk.Play();
         notas.Remove(toca);
         GuardarNotas();
@@ -303,7 +303,7 @@ partial class Notch
     void GuardarLineas(string archivo, IEnumerable<string> lineas)
     {
         try { Directory.CreateDirectory(CarpetaMesa); File.WriteAllLines(Path.Combine(CarpetaMesa, archivo), lineas); }
-        catch (Exception e) { Avisar("mesa", "\uE7BA", "No se ha podido guardar", e.Message, -1, null, 5); }
+        catch (Exception e) { Avisar("mesa", "\uE7BA", Idioma.Tr("No se ha podido guardar"), e.Message, -1, null, 5); }
     }
 
     static string UnaLinea(string s)
@@ -326,7 +326,7 @@ partial class Notch
             else
             {
                 var con = new DockPanel();
-                var texto = new Button { Style = (Style)win.FindResource("Texto"), Content = "Copiar su texto", FontSize = 11, Foreground = Gris, VerticalAlignment = VerticalAlignment.Center };
+                var texto = new Button { Style = (Style)win.FindResource("Texto"), Content = Idioma.Tr("Copiar su texto"), FontSize = 11, Foreground = Gris, VerticalAlignment = VerticalAlignment.Center };
                 texto.Click += (o, e) => { Poner(Vista.Nada); SacarTexto(c.Imagen); };
                 DockPanel.SetDock(texto, Dock.Right);
                 con.Children.Add(texto);
@@ -379,7 +379,7 @@ partial class Notch
     {
         var dentro = new DockPanel();
         var equis = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20 };
-        System.Windows.Automation.AutomationProperties.SetName(equis, "Quitar");
+        System.Windows.Automation.AutomationProperties.SetName(equis, Idioma.Tr("Quitar"));
         equis.Click += (o, e) => { quitar(); PintarMesa(); };
         DockPanel.SetDock(equis, Dock.Right);
         dentro.Children.Add(equis);
@@ -392,7 +392,7 @@ partial class Notch
     void AbrirDejado(string ruta)
     {
         Poner(Vista.Nada);
-        if (!File.Exists(ruta) && !Directory.Exists(ruta)) { Avisar("mesa", "\uE7BA", "Ya no está ahí", Path.GetFileName(ruta), -1, null, 4); return; }
+        if (!File.Exists(ruta) && !Directory.Exists(ruta)) { Avisar("mesa", "\uE7BA", Idioma.Tr("Ya no está ahí"), Path.GetFileName(ruta), -1, null, 4); return; }
         // Los programas se enseñan en su carpeta, como con las descargas
         if (Directory.Exists(ruta) || SeAbre(ruta)) Process.Start("explorer.exe", "\"" + ruta + "\""); else Process.Start("explorer.exe", "/select,\"" + ruta + "\"");
     }
@@ -406,7 +406,7 @@ partial class Notch
         foreach (var t in new[] { "a", "b", "a" }) Guardar(lista, new Copiado { Texto = t });
         for (byte i = 0; i < 6; i++) Guardar(lista, new Copiado { Imagen = new[] { i } });
         return p.Cuando == a.AddMinutes(20) && p.Texto == "sacar la pizza"
-            && Apuntada("En 2 horas llamar", a).Cuando == a.AddHours(2) && Apuntada("a las 18:30 entreno", a).Cuando == a.AddMinutes(90) && Apuntada("a las 9 clase", a).Cuando == new DateTime(2026, 12, 23, 9, 0, 0)
+            && Apuntada("En 2 horas llamar", a).Cuando == a.AddHours(2) && Apuntada("in 2 hours call", a).Cuando == a.AddHours(2) && Apuntada("in 2 hours call", a).Texto == "call" && Apuntada("at 18:30 gym", a).Cuando == a.AddMinutes(90) && Apuntada("a las 18:30 entreno", a).Cuando == a.AddMinutes(90) && Apuntada("a las 9 clase", a).Cuando == new DateTime(2026, 12, 23, 9, 0, 0)
             && Apuntada("en 3 meses acabo", a).Cuando == DateTime.MinValue && Apuntada("a las 45 cosas", a).Cuando == DateTime.MinValue && Apuntada("comprar pan", a).Texto == "comprar pan"
             && DeLinea(ALinea(p)).Cuando == p.Cuando && DeLinea(ALinea(p)).Texto == p.Texto && DeLinea("roto") == null
             && lista.Count(c => c.Imagen != null) == MaxImagenes && lista.Count(c => c.Texto != null) == 2 && lista.First(c => c.Texto != null).Texto == "a";

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -38,7 +38,7 @@ partial class Notch
             var ahora = LeerSubidas(await Task.Run(() => PreguntarGh()));
             var acabada = subidas == null ? null : ahora.FirstOrDefault(s => HaAcabado(subidas, s));
             // Si no hay sitio para contarlo, no se apunta: vuelve a salir la próxima vez
-            if (acabada == null || Avisar("github", Mal(acabada) ? "\uEA39" : "\uE73E", acabada.Repo, Mal(acabada) ? "Lo último que has subido ha fallado" : "Subido y comprobado", -1, null, Mal(acabada) ? 10 : 5, () => Process.Start(acabada.Enlace)))
+            if (acabada == null || Avisar("github", Mal(acabada) ? "\uEA39" : "\uE73E", acabada.Repo, Mal(acabada) ? Idioma.Tr("Lo último que has subido ha fallado") : Idioma.Tr("Subido y comprobado"), -1, null, Mal(acabada) ? 10 : 5, () => Process.Start(acabada.Enlace)))
             {
                 if (subidas == null) subidas = ahora.ToDictionary(s => s.Repo);
                 else foreach (var s in ahora) if (s == acabada || !HaAcabado(subidas, s)) subidas[s.Repo] = s; // de una en una

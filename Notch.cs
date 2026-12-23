@@ -36,6 +36,37 @@ using Estado = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPl
 using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
 // El color de lo que se pinta sobre la barra, según si es oscura o clara
+[assembly: AssemblyTitle("Notch")]
+[assembly: AssemblyProduct("Notch")]
+[assembly: AssemblyCopyright("Javier Merino Jabalera, licencia MIT")]
+[assembly: AssemblyVersion("0.22.0")]
+
+// La barra está escrita en español. En un Windows en otro idioma se enseña en inglés
+static class Idioma
+{
+    public static bool Ingles = EnIngles(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Notch", "Idioma", null) as string, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+    static readonly CultureInfo es = new CultureInfo("es-ES"), en = new CultureInfo("en-US");
+    public static CultureInfo Cultura { get { return Ingles ? en : es; } }
+
+    // Con «--idioma es» o «--idioma en» se elige; si no, manda el de Windows
+    public static bool EnIngles(string elegido, string deWindows)
+    {
+        return elegido == "en" || elegido != "es" && !new[] { "es", "ca", "gl", "eu" }.Contains(deWindows);
+    }
+
+    public static string Tr(string texto)
+    {
+        string otro;
+        return Ingles && Textos.Ingles.TryGetValue(texto, out otro) ? otro : texto;
+    }
+
+    // Los textos de Notch.xaml, antes de leerlo
+    public static string Traducir(string xaml)
+    {
+        return !Ingles ? xaml : Regex.Replace(xaml, "\\b(Text|Content|Header|ToolTip|AutomationProperties\\.Name)=\"([^\"{&]+)\"", m => m.Groups[1].Value + "=\"" + Tr(m.Groups[2].Value) + "\"");
+    }
+}
+
 static class Tono
 {
     public static bool Claro;
@@ -53,7 +84,7 @@ partial class Notch
     const string ClaveInicio = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
     const string ClaveNotch = @"HKEY_CURRENT_USER\Software\Notch";
     static readonly TimeSpan MaxEnPausa = TimeSpan.FromMinutes(5), Paciencia = TimeSpan.FromSeconds(15);
-    static readonly CultureInfo Es = new CultureInfo("es-ES");
+    static CultureInfo Es { get { return Idioma.Cultura; } }
 
     readonly Window win, winPaneles;
     readonly IntPtr ventana, ventanaPaneles;
@@ -103,7 +134,8 @@ partial class Notch
     Notch(string ver)
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Notch.xaml"))
-            win = (Window)XamlReader.Load(s);
+        using (var texto = new StreamReader(s))
+            win = (Window)XamlReader.Parse(Idioma.Traducir(texto.ReadToEnd()));
         Aero.Vestir(win.Resources);
         musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); 
         caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
@@ -481,7 +513,7 @@ partial class Notch
         if (antes == volumenAntes || antes == -1 || islaQue == "salida") return;
         Win32.CartelDeWindows(!win.IsVisible || libre < 150);
         bool mudo = volumenAntes >= 1000;
-        Avisar("volumen", El<TextBlock>("IconoVolumen").Text, null, null, mudo ? 0 : volumenAntes, mudo ? "Mudo" : volumenAntes.ToString(), 1.6);
+        Avisar("volumen", El<TextBlock>("IconoVolumen").Text, null, null, mudo ? 0 : volumenAntes, mudo ? Idioma.Tr("Mudo") : volumenAntes.ToString(), 1.6);
     }
 
     int brilloAntes = -1;
@@ -502,7 +534,7 @@ partial class Notch
     {
         int avion = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState", "", 0) as int? ?? 0;
         if (avion == avionAntes) return;
-        if (avionAntes != -1) Avisar("avion", "\uE709", "Modo avión", avion == 1 ? "Activado" : "Desactivado", -1, null, 2.8);
+        if (avionAntes != -1) Avisar("avion", "\uE709", Idioma.Tr("Modo avión"), avion == 1 ? Idioma.Tr("Activado") : Idioma.Tr("Desactivado"), -1, null, 2.8);
         avionAntes = avion;
     }
 
@@ -516,7 +548,7 @@ partial class Notch
             var aparato = await DeviceInformation.CreateFromIdAsync(id).Esperar();
             string carga = CargaDe(aparato.Name, await Cargas());
             if (id == MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)) // si no, ya ha cambiado otra vez
-                Avisar("salida", "\uE7F6", aparato.Name, "Suena por aquí", -1, carga, 2.8);
+                Avisar("salida", "\uE7F6", aparato.Name, Idioma.Tr("Suena por aquí"), -1, carga, 2.8);
         }
         catch (Exception) { } // se ha desconectado mientras se leía
     }
@@ -629,9 +661,9 @@ partial class Notch
         try
         {
             var red = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
-            El<TextBlock>("NombreRed").Text = red == null ? "Sin conexión" : red.ProfileName;
-            El<TextBlock>("EstadoRed").Text = red == null ? "No hay ninguna red" : (red.IsWlanConnectionProfile ? "Conectado por wifi" : red.NetworkAdapter != null && red.NetworkAdapter.IanaInterfaceType == 6 ? "Conectado por cable" : "Conectado") + (HayInternet(red) ? "" : ", sin internet");
-            if (await Task.Run(() => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && EsVpn(n.NetworkInterfaceType, n.Description)))) El<TextBlock>("EstadoRed").Text += ", con VPN";
+            El<TextBlock>("NombreRed").Text = red == null ? Idioma.Tr("Sin conexión") : red.ProfileName;
+            El<TextBlock>("EstadoRed").Text = red == null ? Idioma.Tr("No hay ninguna red") : (red.IsWlanConnectionProfile ? Idioma.Tr("Conectado por wifi") : red.NetworkAdapter != null && red.NetworkAdapter.IanaInterfaceType == 6 ? Idioma.Tr("Conectado por cable") : Idioma.Tr("Conectado")) + (HayInternet(red) ? "" : Idioma.Tr(", sin internet"));
+            if (await Task.Run(() => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && EsVpn(n.NetworkInterfaceType, n.Description)))) El<TextBlock>("EstadoRed").Text += Idioma.Tr(", con VPN");
             var radios = await Radio.GetRadiosAsync().Esperar();
             PintarRadio(El<Button>("Wifi"), radios.FirstOrDefault(x => x.Kind == RadioKind.WiFi));
             PintarRadio(El<Button>("Bluetooth"), radios.FirstOrDefault(x => x.Kind == RadioKind.Bluetooth));
@@ -691,7 +723,7 @@ partial class Notch
         Func<string, double> dato = n => { var m = System.Text.RegularExpressions.Regex.Match(informe, "<" + n + ">(\\d+)</"); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0; };
         double nueva = dato("DesignCapacity"), ahora = dato("FullChargeCapacity"), ciclos = dato("CycleCount");
         if (nueva == 0 || ahora == 0) return "";
-        return "Salud " + Math.Min(100, Math.Round(ahora * 100 / nueva)) + " %" + (ciclos > 0 ? ", " + ciclos + " ciclos" : "");
+        return Idioma.Tr("Salud ") + Math.Min(100, Math.Round(ahora * 100 / nueva)) + " %" + (ciclos > 0 ? ", " + ciclos + Idioma.Tr(" ciclos") : "");
     }
 
     void LeerEnergia()
@@ -708,7 +740,7 @@ partial class Notch
         bool hay = false, mudo = false;
         Audio.Usar(v => { v.GetMute(out mudo); hay = true; }, 1);
         Ver("Microfono", hay);
-        El<Button>("Microfono").Content = mudo ? "Micrófono silenciado" : "Micrófono activado";
+        El<Button>("Microfono").Content = mudo ? Idioma.Tr("Micrófono silenciado") : Idioma.Tr("Micrófono activado");
         El<Button>("Microfono").Background = mudo ? Apagado : Encendido;
     }
 
@@ -815,7 +847,7 @@ partial class Notch
         var ahora = DateTime.Now;
         El<TextBlock>("Hora").Text = El<TextBlock>("HoraMini").Text = ahora.ToString("H:mm", Es);
         El<TextBlock>("DiaSemana").Text = Mayuscula(ahora.ToString("dddd", Es));
-        El<TextBlock>("Fecha").Text = ahora.ToString("d 'de' MMMM", Es);
+        El<TextBlock>("Fecha").Text = ahora.ToString(Idioma.Tr("d 'de' MMMM"), Es);
         PintarEstudio(ahora);
         PintarMes();
 
@@ -828,7 +860,7 @@ partial class Notch
         if (ahorro != antesAhorro)
         {
             repintarHasta = tic + 50; // Windows quita o pone la transparencia de su barra poco a poco: hay que seguirle el color
-            if (tic > 20) Avisar("ahorro", "\uE83F", "Ahorro de energía", ahorro ? "Activado" : "Desactivado", -1, null, 2.8);
+            if (tic > 20) Avisar("ahorro", "\uE83F", Idioma.Tr("Ahorro de energía"), ahorro ? Idioma.Tr("Activado") : Idioma.Tr("Desactivado"), -1, null, 2.8);
         }
         if (tic < repintarHasta) PintarFondo();
         zonas[Vista.Bateria].Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
@@ -836,14 +868,14 @@ partial class Notch
         {
             bool corriente = e.Corriente == 1, carga = corriente && (e.Bateria & 8) != 0 && e.Porcentaje < 100; // Windows la para cerca del 100 % o si hay un límite puesto
             if (tic > 20 && antes != enchufado) // en los primeros segundos no ha cambiado nada: es que se acaba de leer
-                Avisar("cargador", corriente ? "\uE945" : "\uE83F", carga ? "Cargando" : corriente ? "Enchufado" : "Con batería", !corriente && e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
+                Avisar("cargador", corriente ? "\uE945" : "\uE83F", carga ? Idioma.Tr("Cargando") : corriente ? Idioma.Tr("Enchufado") : Idioma.Tr("Con batería"), !corriente && e.Queda > 0 ? Idioma.Tr("Quedan ") + Duracion(e.Queda) : null, -1, e.Porcentaje + " %", 2.8);
             if (!carga || e.Porcentaje < 80) avisado80 = false;
-            else if (avisar80 && !avisado80) avisado80 = Avisar("carga80", "\uE83F", "Ya está al 80 %", "Puedes desenchufarlo", -1, null, 8);
+            else if (avisar80 && !avisado80) avisado80 = Avisar("carga80", "\uE83F", Idioma.Tr("Ya está al 80 %"), Idioma.Tr("Puedes desenchufarlo"), -1, null, 8);
             pila.Pintar(e.Porcentaje, corriente, ahorro, carga && animar); // llena, se para
             pilaGrande.Pintar(e.Porcentaje, corriente, ahorro, carga && animar && vista == Vista.Bateria);
             El<TextBlock>("Porcentaje").Text = e.Porcentaje + " %";
-            El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? "Cargada" : carga ? "Cargando" : "Enchufado, sin cargar") : e.Queda > 0 ? "Quedan " + Duracion(e.Queda) : "Con batería";
-            if (ahorro) El<TextBlock>("EstadoBateria").Text += ", ahorrando energía";
+            El<TextBlock>("EstadoBateria").Text = e.Corriente == 1 ? (e.Porcentaje == 100 ? Idioma.Tr("Cargada") : carga ? Idioma.Tr("Cargando") : Idioma.Tr("Enchufado, sin cargar")) : e.Queda > 0 ? Idioma.Tr("Quedan ") + Duracion(e.Queda) : Idioma.Tr("Con batería");
+            if (ahorro) El<TextBlock>("EstadoBateria").Text += Idioma.Tr(", ahorrando energía");
         }
     }
 
@@ -871,7 +903,7 @@ partial class Notch
             }
         }
         // A pantalla completa solo suena: se cuenta al volver
-        if (avisarEstudio && (finEstudio == null || Avisar("estudio", "\uE916", descansando ? "A descansar" : "A estudiar", (descansando ? Descanso : Estudio).Minutes + " minutos", -1, null, 6))) avisarEstudio = false;
+        if (avisarEstudio && (finEstudio == null || Avisar("estudio", "\uE916", descansando ? Idioma.Tr("A descansar") : Idioma.Tr("A estudiar"), (descansando ? Descanso : Estudio).Minutes + Idioma.Tr(" minutos"), -1, null, 6))) avisarEstudio = false;
         var mini = El<TextBlock>("FechaMini");
         bool va = finEstudio != null;
         bool crono = tramo == 2 && !descansando;
@@ -879,8 +911,8 @@ partial class Notch
         string queda = va ? Tiempo(crono ? Estudio.TotalSeconds - segundos : segundos) : "";
         mini.Text = va ? queda : ahora.ToString("ddd d MMM", Es).Replace(".", "");
         mini.Foreground = !va ? Tono.Suave : descansando ? Pila.Cargando : Tono.Tinta; // solo la cuenta: con más texto no cabe el wifi
-        El<TextBlock>("Estudio").Text = crono ? (va ? "Estudiando, llevas " + queda : "Cronómetro") : !va ? Estudio.Minutes + " min y " + Descanso.Minutes + " de descanso" : (descansando ? "Descansando, quedan " : "Estudiando, quedan ") + queda;
-        El<Button>("Estudiar").Content = va ? "Parar" : "Empezar";
+        El<TextBlock>("Estudio").Text = crono ? (va ? Idioma.Tr("Estudiando, llevas ") + queda : Idioma.Tr("Cronómetro")) : !va ? Estudio.Minutes + Idioma.Tr(" min y ") + Descanso.Minutes + Idioma.Tr(" de descanso") : (descansando ? Idioma.Tr("Descansando, quedan ") : Idioma.Tr("Estudiando, quedan ")) + queda;
+        El<Button>("Estudiar").Content = va ? Idioma.Tr("Parar") : Idioma.Tr("Empezar");
     }
 
     static string Duracion(int segundos)
@@ -917,7 +949,8 @@ partial class Notch
         try
         {
             var oyente = UserNotificationListener.Current;
-            if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { avisosLeidos = null; PintarAvisos(new string[0][]); return; }
+            if (oyente.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { avisosLeidos = null; sinPermiso = true; PintarAvisos(new string[0][]); return; }
+            sinPermiso = false;
             var todos = await oyente.GetNotificationsAsync(NotificationKinds.Toast).Esperar();
             // Casi siempre son las mismas, y leerlas enteras es caro
             string clave = DateTime.Today.Ticks + " " + string.Join(" ", todos.Select(n => n.Id));
@@ -982,6 +1015,18 @@ partial class Notch
         LeerAvisos();
     }
 
+    bool sinPermiso; // Windows no deja ver las notificaciones hasta que se le dice que sí
+
+    async void PedirPermiso()
+    {
+        try
+        {
+            if (await UserNotificationListener.Current.RequestAccessAsync().Esperar() != UserNotificationListenerAccessStatus.Allowed) AbrirWindows("ms-settings:privacy-notifications");
+        }
+        catch (Exception) { AbrirWindows("ms-settings:privacy-notifications"); }
+        LeerAvisos();
+    }
+
     void PintarAvisos(string[][] avisos)
     {
         string clave = string.Join("\n", avisos.Select(a => string.Join("|", a)));
@@ -996,7 +1041,13 @@ partial class Notch
         ultimosAvisos = avisos;
         var lista = El<StackPanel>("ListaAvisos");
         lista.Children.Clear();
-        if (avisos.Length == 0) lista.Children.Add(new TextBlock { Text = "No hay nada nuevo", FontSize = 12, Foreground = Gris, Margin = new Thickness(8, 4, 0, 2) });
+        if (avisos.Length == 0 && sinPermiso)
+        {
+            var pedir = new Button { Content = Idioma.Tr("Dejar que vea las notificaciones"), Style = (Style)win.FindResource("Fila"), Background = Apagado, Margin = new Thickness(0, 2, 8, 2) };
+            pedir.Click += (o, e) => PedirPermiso();
+            lista.Children.Add(pedir);
+        }
+        else if (avisos.Length == 0) lista.Children.Add(new TextBlock { Text = Idioma.Tr("No hay nada nuevo"), FontSize = 12, Foreground = Gris, Margin = new Thickness(8, 4, 0, 2) });
         // Juntas las del mismo programa, con la más reciente a la vista
         foreach (var grupo in avisos.GroupBy(a => a[5] + a[0]))
         {
@@ -1005,7 +1056,7 @@ partial class Notch
             bool abierto = cuantas > 1 && desplegados.Contains(cual);
             if (cuantas > 1)
             {
-                var cabecera = new Button { Style = (Style)win.FindResource("Texto"), Content = grupo.First()[0] + " · " + (abierto ? "ver menos" : "ver las " + cuantas), FontSize = 11, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(35, 4, 0, -4) };
+                var cabecera = new Button { Style = (Style)win.FindResource("Texto"), Content = grupo.First()[0] + " · " + (abierto ? Idioma.Tr("ver menos") : Idioma.Tr("ver las ") + cuantas), FontSize = 11, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(35, 4, 0, -4) };
                 cabecera.Click += (o, e) => Desplegar(cual);
                 lista.Children.Add(cabecera);
             }
@@ -1029,9 +1080,9 @@ partial class Notch
         var arriba = new DockPanel();
         var hora = new TextBlock { Text = a[3], FontSize = 11, Foreground = Gris, Margin = new Thickness(8, 0, 4, 0) };
         DockPanel.SetDock(hora, Dock.Right);
-        var quitar = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20, ToolTip = "Borrar" };
+        var quitar = new Button { Content = "\uE711", FontSize = 9, Width = 20, Height = 20, ToolTip = Idioma.Tr("Borrar") };
         quitar.Click += (o, e) => Borrar(new[] { id });
-        System.Windows.Automation.AutomationProperties.SetName(quitar, "Borrar " + a[1]);
+        System.Windows.Automation.AutomationProperties.SetName(quitar, Idioma.Tr("Borrar ") + a[1]);
         DockPanel.SetDock(quitar, Dock.Right);
         arriba.Children.Add(quitar);
         arriba.Children.Add(hora);
@@ -1085,9 +1136,9 @@ partial class Notch
         anillosGrandes.Poner(cpu, usada / total, lleno);
         El<TextBlock>("ProcesadorValor").Text = cpu.ToString("P0", Es);
         El<TextBlock>("MemoriaValor").Text = (usada / total).ToString("P0", Es);
-        El<TextBlock>("MemoriaDetalle").Text = Equipo.Gigas(usada) + " de " + Equipo.Gigas(total);
+        El<TextBlock>("MemoriaDetalle").Text = Equipo.Gigas(usada) + Idioma.Tr(" de ") + Equipo.Gigas(total);
         El<TextBlock>("DiscoValor").Text = lleno.ToString("P0", Es);
-        El<TextBlock>("DiscoDetalle").Text = Equipo.Gigas(disco.TotalFreeSpace) + " libres";
+        El<TextBlock>("DiscoDetalle").Text = Equipo.Gigas(disco.TotalFreeSpace) + Idioma.Tr(" libres");
 
         if (leyendoProgramas) return;
         leyendoProgramas = true;
@@ -1115,9 +1166,9 @@ partial class Notch
             if (!cierres.TryGetValue(p.Proceso, out paso)) paso = "";
             var cerrar = new Button { Height = 22, Margin = new Thickness(6, 0, 0, 0) };
             if (paso == "") { cerrar.Content = "\uE711"; cerrar.FontSize = 9; cerrar.Width = 22; }
-            else { cerrar.Style = (Style)win.FindResource("Texto"); cerrar.Content = paso; cerrar.FontSize = 12; cerrar.Foreground = new SolidColorBrush(Pila.Rojo); }
-            cerrar.ToolTip = paso == "Forzar" ? "No se ha cerrado solo. Si lo fuerzas se pierde lo que no esté guardado" : "Cerrar " + p.Nombre;
-            System.Windows.Automation.AutomationProperties.SetName(cerrar, (paso == "Forzar" ? "Forzar el cierre de " : "Cerrar ") + p.Nombre);
+            else { cerrar.Style = (Style)win.FindResource("Texto"); cerrar.Content = Idioma.Tr(paso); cerrar.FontSize = 12; cerrar.Foreground = new SolidColorBrush(Pila.Rojo); }
+            cerrar.ToolTip = paso == "Forzar" ? Idioma.Tr("No se ha cerrado solo. Si lo fuerzas se pierde lo que no esté guardado") : Idioma.Tr("Cerrar ") + p.Nombre;
+            System.Windows.Automation.AutomationProperties.SetName(cerrar, (paso == "Forzar" ? Idioma.Tr("Forzar el cierre de ") : Idioma.Tr("Cerrar ")) + p.Nombre);
             cerrar.Visibility = p.SePuedeCerrar ? Visibility.Visible : Visibility.Hidden;
             cerrar.IsEnabled = paso != "Cerrando";
             cerrar.Click += (o, e) => Cerrar(p.Proceso, paso);
@@ -1167,7 +1218,7 @@ partial class Notch
         var dias = El<UniformGrid>("Dias");
         dias.Children.Clear();
         var apagado = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
-        foreach (char d in "LMXJVSD") dias.Children.Add(Casilla(d.ToString(), apagado, false));
+        foreach (char d in Idioma.Tr("LMXJVSD")) dias.Children.Add(Casilla(d.ToString(), apagado, false));
         for (int i = Hueco(mes); i > 0; i--) dias.Children.Add(new Border());
         var ocupados = new HashSet<DateTime>(citas.Select(c => c.Inicio.Date));
         for (var d = mes; d.Month == mes.Month; d = d.AddDays(1))
@@ -1215,7 +1266,7 @@ partial class Notch
         var b = El<Button>("Repetir");
         b.Foreground = repite == Repeticion.None ? Brushes.White : ColorPuesto;
         b.Content = repite == Repeticion.Track ? "\uE8ED" : "\uE8EE";
-        b.ToolTip = repite == Repeticion.Track ? "Se repite esta" : repite == Repeticion.List ? "Se repite la lista" : "Repetir";
+        b.ToolTip = repite == Repeticion.Track ? Idioma.Tr("Se repite esta") : repite == Repeticion.List ? Idioma.Tr("Se repite la lista") : Idioma.Tr("Repetir");
     }
 
     static Repeticion OtraRepeticion(Repeticion r) { return r == Repeticion.None ? Repeticion.List : r == Repeticion.List ? Repeticion.Track : Repeticion.None; }
@@ -1506,15 +1557,16 @@ partial class Notch
             string icono = m ? "\uE74F" : n < 0.01 ? "\uE992" : n < 0.34 ? "\uE993" : n < 0.67 ? "\uE994" : "\uE995";
             silencio.Content = silencioSistema.Content = icono;
             El<TextBlock>("IconoVolumen").Text = icono;
-            El<TextBlock>("PorcentajeVolumen").Text = m ? "Silenciado" : Math.Round(n * 100) + " %";
+            El<TextBlock>("PorcentajeVolumen").Text = m ? Idioma.Tr("Silenciado") : Math.Round(n * 100) + " %";
         });
         if (hay) return;
         El<TextBlock>("IconoVolumen").Text = "\uE74F";
-        El<TextBlock>("PorcentajeVolumen").Text = "Sin salida";
+        El<TextBlock>("PorcentajeVolumen").Text = Idioma.Tr("Sin salida");
     }
 
     static int Prueba()
     {
+        Idioma.Ingles = false; // los casos están escritos en español
         var a = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         bool bien = Posicion(10, a, a.AddSeconds(5), true, 1, 100) == 15
             && Posicion(10, a, a.AddSeconds(5), false, 1, 100) == 10
@@ -1528,6 +1580,7 @@ partial class Notch
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
             && Borde(150, 211, 5) == 5 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
+            && Idioma.EnIngles(null, "en") && !Idioma.EnIngles(null, "es") && !Idioma.EnIngles("es", "en") && Idioma.EnIngles("en", "es") && Idioma.EnIngles("", "de")
             && Iconos.Prueba() && EsVpn(NetworkInterfaceType.Ppp, "") && EsVpn(NetworkInterfaceType.Tunnel, "WireGuard Tunnel") && !EsVpn(NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection (6) I219-LM")
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien && PruebaExtras() && Agenda.Prueba() ? 0 : 1;
@@ -1537,6 +1590,7 @@ partial class Notch
     static int Main(string[] args)
     {
         if (args.Contains("--prueba")) return Prueba();
+        if (args.Length == 2 && args[0] == "--idioma") { Registry.SetValue(ClaveNotch, "Idioma", args[1]); return 0; }
         if (args.Length == 2 && args[0] == "--ciudad") return PonerCiudad(args[1]);
         using (var turno = new Mutex(false, "NotchMusica"))
         {

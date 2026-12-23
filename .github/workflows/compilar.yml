@@ -1,0 +1,22 @@
+# Compila en una máquina limpia de GitHub y pasa la prueba. El exe queda para bajarlo en la propia ejecución
+name: Compilar
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./compilar.ps1 -SoloCompilar
+        shell: powershell
+      - run: Move-Item Notch.nuevo.exe Notch.exe
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notch
+          path: Notch.exe
+          if-no-files-found: error

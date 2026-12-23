@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -24,7 +24,7 @@ partial class Notch
             var fila = new DockPanel { Margin = new Thickness(0, 3, 0, 3), Opacity = a.Mudo ? 0.4 : 1 };
             fila.Children.Add(new TextBlock { Text = a.Nombre, ToolTip = a.Nombre, Width = 110, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
             var barrita = new Slider { Maximum = 100, Value = a.Volumen * 100, Margin = new Thickness(6, 0, 0, 0) };
-            System.Windows.Automation.AutomationProperties.SetName(barrita, "Volumen de " + a.Nombre);
+            System.Windows.Automation.AutomationProperties.SetName(barrita, Idioma.Tr("Volumen de ") + a.Nombre);
             Arrastrable(barrita);
             barrita.ValueChanged += (o, e) => { fila.Opacity = 1; Sesiones.Poner(app.Proceso, (float)(e.NewValue / 100)); };
             fila.Children.Add(barrita);
@@ -61,7 +61,7 @@ partial class Notch
             var ahora = DateTime.UtcNow;
             double segundos = (ahora - redAntes).TotalSeconds;
             if (redAntes != DateTime.MinValue && segundos > 0)
-                El<TextBlock>("VelocidadRed").Text = "Baja " + Velocidad((s.BytesReceived - bajadoAntes) / segundos) + ", sube " + Velocidad((s.BytesSent - subidoAntes) / segundos);
+                El<TextBlock>("VelocidadRed").Text = Idioma.Tr("Baja ") + Velocidad((s.BytesReceived - bajadoAntes) / segundos) + Idioma.Tr(", sube ") + Velocidad((s.BytesSent - subidoAntes) / segundos);
             bajadoAntes = s.BytesReceived; subidoAntes = s.BytesSent; redAntes = ahora;
         }
         catch (NetworkInformationException) { tarjeta = null; El<TextBlock>("VelocidadRed").Text = " "; } // se ha desconectado
