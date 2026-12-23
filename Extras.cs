@@ -508,6 +508,7 @@ partial class Notch
         var ahora = DateTime.Now;
         DateTime? cuando = renueva > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(renueva).ToLocalTime() : (DateTime?)null;
         int gastado = hay ? Gastado(usado, cuando, ahora) : 0;
+        if (hay) AvisarLimite(cual, gastado, cuando);
 
         El<TextBlock>(cual + "Mini").Text = hay ? gastado + " %" : "–";
         El<TextBlock>(cual + "Valor").Text = hay ? gastado + " %" : "–";
@@ -524,6 +525,26 @@ partial class Notch
             if (b.Background != tinta && (antes == null || liso == null || antes.Color != liso.Color)) b.Background = tinta;
         }
         return hay;
+    }
+
+    readonly Dictionary<string, int> gastoVisto = new Dictionary<string, int>();
+
+    // Al pasar del 90 % y cuando se renueva después de haber gastado mucho
+    void AvisarLimite(string cual, int gastado, DateTime? cuando)
+    {
+        int antes;
+        if (!gastoVisto.TryGetValue(cual, out antes)) antes = gastado; // al arrancar no se cuenta nada
+        string que = CambioLimite(antes, gastado), nombre = cual == "Horas" ? "Las 5 horas" : "La semana";
+        string hora = cuando == null ? "" : cuando.Value.ToString(cuando.Value.Date == DateTime.Today ? "H:mm" : "dddd H:mm", Es);
+        // Si ahora no se puede enseñar, se deja para la próxima vuelta
+        if (que == "mucho" && !Avisar("limite", "\uE7BA", "Claude al " + gastado + " %", nombre + (hora == "" ? "" : ", hasta " + (cuando.Value.Date == DateTime.Today ? "las " : "el ") + hora), -1, null, 8)) return;
+        if (que == "renovado" && !Avisar("limite", "\uE73E", "Claude renovado", nombre + (cual == "Horas" ? ", de nuevo enteras" : ", de nuevo entera"), -1, null, 8)) return;
+        gastoVisto[cual] = gastado;
+    }
+
+    static string CambioLimite(int antes, int ahora)
+    {
+        return antes < 90 && ahora >= 90 ? "mucho" : antes >= 75 && ahora < 25 ? "renovado" : "";
     }
 
     static bool Numero(JsonObject o, string clave, out double n)
@@ -647,6 +668,7 @@ partial class Notch
             && Lluvia(new[] { 0, 0, 0.3, 0 }) == 30 && Lluvia(new[] { 0.2, 0.5 }) == 0 && Lluvia(new[] { 0, 0.0 }) == 0 && Lluvia(new double[0]) == 0 && PruebaClaude() && PruebaMesa() && PruebaGitHub() && PruebaProximas() && PruebaVerso() && Velocidad(2048) == "2 KB/s" && Velocidad(-5) == "0 KB/s" && Velocidad(1572864) == "1,5 MB/s"
             && Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
             && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
+            && CambioLimite(89, 90) == "mucho" && CambioLimite(91, 95) == "" && CambioLimite(92, 0) == "renovado" && CambioLimite(40, 0) == "" && CambioLimite(95, 95) == ""
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
             && Cielo(0) == "Despejado" && Cielo(3) == "Nublado" && Cielo(61) == "Lluvia" && Cielo(95) == "Tormenta" && new[] { 0, 2, 3, 45, 61, 75, 80, 86, 95 }.All(c => Aero.Tiempo(Dibujo(c)) != null && Aero.Tiempo(Dibujo(c, true)) != null);
