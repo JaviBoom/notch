@@ -222,9 +222,9 @@ class Iconos
     // El gancho ve pasar todo lo del ratón, así que solo se pone mientras está encima de la barra
     void PonerGancho(bool si)
     {
-        if (si == (gancho != IntPtr.Zero)) return;
+        if (si == (gancho != IntPtr.Zero) || porCerrar != IntPtr.Zero) return; // a medio clic no se quita: a Windows le llegaría solo la suelta
         if (si) gancho = SetWindowsHookEx(14, alRaton, GetModuleHandle(null), 0);
-        else { UnhookWindowsHookEx(gancho); gancho = IntPtr.Zero; porCerrar = IntPtr.Zero; }
+        else { UnhookWindowsHookEx(gancho); gancho = IntPtr.Zero; }
     }
 
     IntPtr AlRaton(int n, IntPtr que, IntPtr datos)
