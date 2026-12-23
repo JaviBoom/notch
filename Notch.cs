@@ -348,6 +348,7 @@ partial class Notch
         sistema.Height = alto - 3 * f;
         sistema.Width = (b.Fin - b.Sistema) * f;
         if (sistema.Background == null) PintarFondo();
+        Apretar();
 
         // Hasta los iconos de la izquierda o hasta donde llega nuestra ventana, lo que esté antes
         libre = Math.Min((b.Bandeja - b.Iconos) * f - 16, win.Width - (b.Fin - b.Bandeja) * f - 8);
@@ -378,6 +379,22 @@ partial class Notch
         musica.Height = alto - 8;
         musica.Margin = isla.Margin = new Thickness(0, 0, (b.Fin - b.Bandeja) * f + 6 + hueco, 4);
         isla.Height = musica.Height;
+    }
+
+    // El hueco es el que deja Windows, y lo nuestro puede ocupar más: se juntan los iconos, o se cortaría el de la red contra la flecha
+    void Apretar()
+    {
+        var fila = ((StackPanel)sistema.Child).Children.OfType<Border>().ToList();
+        var zonasAnchas = fila.Where(z => z.Name != "Escritorio").ToList();
+        double ahora = zonasAnchas[0].Padding.Left;
+        double borde = Borde(fila.Sum(z => z.DesiredSize.Width) - ahora * 2 * zonasAnchas.Count, sistema.Width, zonasAnchas.Count);
+        if (borde != ahora) foreach (var z in zonasAnchas) z.Padding = new Thickness(borde, 0, borde, 0);
+    }
+
+    // Lo que se deja a cada lado de un icono: 5 si cabe, y lo justo si no
+    static double Borde(double contenido, double sitio, int cuantas)
+    {
+        return Math.Max(0, Math.Min(5, Math.Floor((sitio - contenido) / cuantas) / 2));
     }
 
     void PintarIconos()
@@ -1476,6 +1493,7 @@ partial class Notch
             && Equipo.Parte(25, 100) == 0.75 && !Equipo.SePuede("svchost", Environment.SystemDirectory + "\\svchost.exe") && !Equipo.SePuede("Notch", "C:\\x\\Notch.exe") && Equipo.SePuede("brave", "C:\\x\\brave.exe") && Equipo.Parte(0, 0) == 0 && Equipo.Gigas(1.5 * (1 << 30)) == "1,5 GB" && Equipo.Gigas(300 * (1 << 20)) == "300 MB"
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
+            && Borde(150, 211, 5) == 5 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien && PruebaExtras() && Agenda.Prueba() ? 0 : 1;
     }

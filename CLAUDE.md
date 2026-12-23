@@ -2,7 +2,7 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (22 dic 2026, v0.20.0)
+## Estado (23 dic 2026, v0.20.1)
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
@@ -20,6 +20,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Letra: LRCLIB, una vez por canción y solo con el panel abierto. Se elige la que dura lo mismo (4 s de margen); si no hay, no sale nada. Solo se pregunta si hay artista y dura entre 30 s y 12 min, para no mandar fuera los títulos de cualquier vídeo.
 - Batería de los cascos: la da Windows en el aparato "Hands-Free" (`ClaveCarga`). Se lee al abrir el panel de sonido o al cambiar de salida.
 - v0.19.0 (22 dic): iconos con detalle en el estilo Aero y la previsión de la semana en el panel del calendario (misma petición a Open-Meteo de antes, con 7 días). Los dibujos son vectores en `Aero.xaml`; la clave es la letra de Segoe Fluent Icons o el botón de Windows al que sustituyen. Los del tiempo salen en los dos estilos. También aleatorio y repetir en el panel de música (solo si el reproductor los permite; probados con uno de prueba) y «Avisar al llegar al 80 %» en el de batería, apagado de serie (`Avisar80`). En la Mesa, copiar un color de la pantalla (`ElegirColor`): una ventana casi invisible recoge el clic y se quita antes de mirar el píxel; probado que da el color exacto y que el clic no pasa abajo.
+- Icono de red cortado junto a la flecha de ocultos (v0.20.1): la parte derecha mide lo que deja Windows y lo nuestro ocupaba más. `Apretar` junta los iconos lo justo, hasta 10 puntos por zona. Probado quitándole 16 puntos de sitio; con el icono del wifi, sin ver (mide lo mismo que el del cable).
 - El medidor de sonido se queda abierto hasta que cambia la salida: abrirlo cada vez costaba 1,7 ms, diez veces por segundo; ahora 0,05.
 - Aero suave (v0.20.0, 22 dic, decisión de Javier): el azul y verde no le convencía. Ahora los paneles y avisos llevan el negro de siempre con un reflejo poco visible, y los iconos van a medio camino entre minimalista y Frutiger: sin contorno oscuro y con degradados casi planos.
 - Estilo Frutiger Aero (v0.18.0, 22 dic, idea de Javier): opción del clic derecho, apagada de serie (`HKCU\Software\Notch\Aero`). En `Aero.cs` y `Aero.xaml`: pinceles que sustituyen a los de `Notch.xaml`. Solo degradados fijos, para no gastar más. Al cambiarlo se reinicia la barra.
