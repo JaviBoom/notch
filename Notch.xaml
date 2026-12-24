@@ -17,6 +17,7 @@
     <s:Double x:Key="Raya">4</s:Double>
     <Style TargetType="Button">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="ContentTemplate" Value="{DynamicResource IconoBoton}"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="FontSize" Value="15"/>
       <Setter Property="Width" Value="34"/>

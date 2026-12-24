@@ -137,6 +137,7 @@ partial class Notch
         using (var texto = new StreamReader(s))
             win = (Window)XamlReader.Parse(Idioma.Traducir(texto.ReadToEnd()));
         Aero.Vestir(win.Resources);
+        win.Resources["IconoBoton"] = Aero.Plantilla();
         musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); 
         caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
         titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista"); artistaMini = El<TextBlock>("ArtistaMini");
@@ -156,6 +157,7 @@ partial class Notch
         isla = El<Border>("Isla");
         foreach (var i in new[] { "IconoBluetooth", "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), AnchoBluetooth, false);
         foreach (var i in new[] { "IconoMesa", "Campana" }) Aero.Ilustrar(El<TextBlock>(i), 22, false);
+        Aero.Ilustrar(sinCaratula, 0, false);
         El<Border>("Avisos").Background = Aero.Pincel("OrbeRojo", Pila.Rojo);
         Aero.Ilustrar(El<TextBlock>("IslaIcono"), 26, true);
         zonas[Vista.Bateria].Child = pila;
@@ -1114,7 +1116,7 @@ partial class Notch
     {
         ImageSource img;
         if (iconosAvisos.TryGetValue(id, out img) && img != null) return Imagen(img);
-        return new TextBlock { Text = "\uEA8F", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 17, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        return new ContentControl { Content = "\uEA8F", ContentTemplate = Aero.Plantilla(), FontSize = 17, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     }
 
     static Image Imagen(ImageSource img)
