@@ -17,16 +17,9 @@ partial class Notch
 
     // Solo la última de cada uno de los ocho repositorios más recientes
     const string PreguntaGitHub = "query={viewer{repositories(first:8,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{name defaultBranchRef{target{... on Commit{oid commitUrl statusCheckRollup{state}}}}}}}}";
-    bool conGitHub = (int)(Registry.GetValue(ClaveNotch, "GitHub", 0) ?? 0) == 1, mirandoGitHub;
+    bool conGitHub = Puesto("GitHub"), mirandoGitHub;
     DateTime proximoGitHub;
     Dictionary<string, Subida> subidas; // null: todavía no se ha mirado
-
-    void PrepararGitHub()
-    {
-        var opcion = El<MenuItem>("GitHub");
-        opcion.IsChecked = conGitHub;
-        opcion.Click += (o, e) => { conGitHub = opcion.IsChecked; Registry.SetValue(ClaveNotch, "GitHub", conGitHub ? 1 : 0); subidas = null; proximoGitHub = DateTime.MinValue; };
-    }
 
     async void MirarGitHub()
     {

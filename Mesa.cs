@@ -36,9 +36,6 @@ partial class Notch
         dejados.AddRange(LeerLineas("archivos.txt").Where(r => File.Exists(r) || Directory.Exists(r)));
         notas.AddRange(LeerLineas("notas.txt").Select(DeLinea).Where(n => n != null));
 
-        var opcion = El<MenuItem>("Mesa");
-        opcion.IsChecked = conMesa;
-        opcion.Click += (o, e) => { conMesa = opcion.IsChecked; Registry.SetValue(ClaveNotch, "Mesa", conMesa ? 1 : 0); EscucharPapeles(); };
         EscucharPapeles();
         HwndSource.FromHwnd(ventana).AddHook(MensajePapeles);
 
@@ -248,7 +245,7 @@ partial class Notch
                 }
             }
         }
-        catch (Exception) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), "Prueba con un trozo más pequeño", -1, null, 4); } // demasiado grande o a medias
+        catch (Exception) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), Idioma.Tr("Prueba con un trozo más pequeño"), -1, null, 4); } // demasiado grande o a medias
     }
 
     // ---- Notas y recordatorios

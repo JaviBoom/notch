@@ -1,0 +1,110 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="480" SizeToContent="Height" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="#15191E" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
+  <Window.Resources>
+    <Style x:Key="Seccion" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Nota" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#A6A6A6"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Margin" Value="0,4"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style TargetType="RadioButton">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Margin" Value="0,4,18,4"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="#2A3038"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="CaretBrush" Value="White"/>
+      <Setter Property="BorderBrush" Value="#4A525C"/>
+      <Setter Property="Padding" Value="6,5"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="#2A3038"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="f" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="12,6">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="f" Property="Background" Value="#3A424C"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="f" Property="BorderBrush" Value="White"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Image"><Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/></Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="#0D1013" Padding="24,12">
+      <DockPanel>
+        <Button x:Name="Cerrar" DockPanel.Dock="Right" Content="Cerrar Notch" ToolTip="Vuelve la barra de Windows"/>
+        <Button x:Name="Ayuda" DockPanel.Dock="Right" Content="Ayuda" Margin="0,0,8,0"/>
+        <TextBlock x:Name="Estado" Style="{StaticResource Nota}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="24,16,24,20">
+        <DockPanel>
+          <Image x:Name="D_logo" Width="56" Height="56" Margin="0,0,14,0"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Notch" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Version" Style="{StaticResource Nota}"/>
+          </StackPanel>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Nota}" Margin="0,10,0,0" Text="Pasa el ratón por la barra para abrir cada panel. Aquí vuelves con el clic derecho en la hora."/>
+
+        <DockPanel Margin="0,16,0,4"><Image x:Name="D_general" Width="30" Height="30" Margin="0,0,10,0"/><TextBlock Style="{StaticResource Seccion}" Text="General"/></DockPanel>
+        <CheckBox x:Name="Inicio" Content="Abrir al encender el PC"/>
+        <CheckBox x:Name="AccesoInicio" Content="Icono en el menú Inicio"/>
+        <CheckBox x:Name="AccesoEscritorio" Content="Icono en el escritorio"/>
+        <CheckBox x:Name="Versiones" Content="Avisar de versiones nuevas"/>
+        <WrapPanel>
+          <TextBlock Text="Idioma" Margin="0,4,18,4" VerticalAlignment="Center"/>
+          <RadioButton x:Name="IdiomaWindows" Content="El de Windows"/>
+          <RadioButton x:Name="IdiomaEs" Content="Español"/>
+          <RadioButton x:Name="IdiomaEn" Content="English"/>
+        </WrapPanel>
+
+        <DockPanel Margin="0,16,0,4"><Image x:Name="D_barra" Width="30" Height="30" Margin="0,0,10,0"/><TextBlock Style="{StaticResource Seccion}" Text="La barra"/></DockPanel>
+        <CheckBox x:Name="Iconos" Content="Iconos propios a la izquierda"/>
+        <CheckBox x:Name="Central" Content="Cerrar ventanas con el botón central"/>
+        <CheckBox x:Name="Mesa" Content="Portapapeles, archivos y notas"/>
+        <CheckBox x:Name="LetraBarra" Content="Letra de la canción en la barra"/>
+        <CheckBox x:Name="Atajo" Content="Silenciar el micrófono con Ctrl+Alt+M"/>
+        <CheckBox x:Name="Aero" Content="Estilo Frutiger Aero"/>
+        <CheckBox x:Name="GitHub" Content="Avisar de lo que subo a GitHub (con gh)"/>
+
+        <DockPanel Margin="0,16,0,4"><Image x:Name="D_tiempo" Width="30" Height="30" Margin="0,0,10,0"/><TextBlock Style="{StaticResource Seccion}" Text="El tiempo"/></DockPanel>
+        <DockPanel>
+          <Button x:Name="GuardarCiudad" DockPanel.Dock="Right" Content="Guardar" Margin="8,0,0,0"/>
+          <TextBox x:Name="Ciudad" MaxLength="80" AutomationProperties.Name="Tu ciudad"/>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Nota}" Margin="0,4,0,0" Text="Escribe tu ciudad. Vacío lo quita."/>
+
+        <DockPanel Margin="0,16,0,4"><Image x:Name="D_calendario" Width="30" Height="30" Margin="0,0,10,0"/><TextBlock Style="{StaticResource Seccion}" Text="Google Calendar"/></DockPanel>
+        <DockPanel>
+          <Button x:Name="QuitarAgenda" DockPanel.Dock="Right" Content="Quitar" Margin="8,0,0,0"/>
+          <Button x:Name="GuardarAgenda" DockPanel.Dock="Right" Content="Guardar" Margin="8,0,0,0"/>
+          <TextBox x:Name="Agenda" AutomationProperties.Name="Dirección secreta en formato iCal"/>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Nota}" Margin="0,4,0,0" Text="Pega la dirección secreta en formato iCal: en la web, Configuración, tu calendario, «Integrar el calendario». No la compartas: deja leer tu calendario."/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

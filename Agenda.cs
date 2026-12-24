@@ -53,7 +53,7 @@ static class Agenda
         }
         var cambios = new HashSet<string>(todos.Where(x => x.Sustituye != null).Select(x => x.Id + x.Sustituye.Value.Ticks));
         return todos.Where(x => !x.Cancelado)
-            .SelectMany(x => Veces(x, hasta).Where(f => f >= desde && f < hasta && !x.Salvo.Contains(f) && (x.Sustituye != null || !cambios.Contains(x.Id + f.Ticks)))
+            .SelectMany(x => Repetida(x, hasta).Where(f => f >= desde && f < hasta && !x.Salvo.Contains(f) && (x.Sustituye != null || !cambios.Contains(x.Id + f.Ticks)))
                 .Select(f => new Cita { Inicio = f, TodoElDia = x.TodoElDia, Titulo = x.Titulo }))
             .OrderBy(c => c.Inicio).ToList();
     }
@@ -63,6 +63,14 @@ static class Agenda
         DateTime f;
         if (!DateTime.TryParseExact(v.TrimEnd('Z'), new[] { "yyyyMMdd", "yyyyMMdd'T'HHmmss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out f)) return null;
         return v.EndsWith("Z") ? DateTime.SpecifyKind(f, DateTimeKind.Utc).ToLocalTime() : f;
+    }
+
+    // Una regla mal escrita deja fuera esa cita, no el calendario entero
+    static List<DateTime> Repetida(Suceso s, DateTime hasta)
+    {
+        try { return Veces(s, hasta).ToList(); }
+        catch (FormatException) { return new List<DateTime>(); }
+        catch (OverflowException) { return new List<DateTime>(); }
     }
 
     // Día a día desde la primera vez: es lo más simple y sale bien la cuenta de repeticiones
@@ -113,7 +121,8 @@ static class Agenda
             + cita("UID:a\r\nRECURRENCE-ID;TZID=Europe/Madrid:20261210T090000\r\nDTSTART;TZID=Europe/Madrid:20261211T100000\r\nSUMMARY:Movi\r\n da")
             + cita("UID:b\r\nDTSTART;VALUE=DATE:20200131\r\nRRULE:FREQ=MONTHLY;BYDAY=-1TH\r\nSUMMARY:Ultimo")
             + cita("UID:c\r\nDTSTART:20261202T080000Z\r\nRRULE:FREQ=DAILY;INTERVAL=2;COUNT=2\r\nSUMMARY:Dos")
-            + cita("UID:d\r\nDTSTART;VALUE=DATE:20261205\r\nSTATUS:CANCELLED\r\nSUMMARY:Nada");
+            + cita("UID:d\r\nDTSTART;VALUE=DATE:20261205\r\nSTATUS:CANCELLED\r\nSUMMARY:Nada")
+            + cita("UID:e\r\nDTSTART:20261203T080000Z\r\nRRULE:FREQ=DAILY;COUNT=x\r\nSUMMARY:Rota");
         string sale = string.Join(" ", Leer(ics, new DateTime(2026, 12, 1), new DateTime(2027, 1, 1)).Select(c => c.Inicio.Day + c.Titulo));
         return sale == "1C, uno 2Dos 3C, uno 4Dos 11Movida 15C, uno 17C, uno 31Ultimo";
     }
@@ -129,23 +138,19 @@ partial class Notch
 
     static string EnlaceAgenda() { return Registry.GetValue(ClaveNotch, "Agenda", null) as string ?? ""; }
 
-    // El enlace se coge del portapapeles: es secreto, y así no hay que escribirlo en ningún sitio
-    void PonerAgenda(bool si)
+    static bool EsAgenda(string enlace)
     {
-        string enlace = "";
-        if (si)
-        {
-            try { enlace = Clipboard.GetText().Trim(); } catch (System.Runtime.InteropServices.ExternalException) { } // lo está usando otro programa
-            Uri u;
-            if (!Uri.TryCreate(enlace, UriKind.Absolute, out u) || u.Scheme != "https" || !u.AbsolutePath.EndsWith(".ics"))
-            {
-                Avisar("agenda", "\uE787", Idioma.Tr("Copia antes el enlace"), Idioma.Tr("La dirección secreta iCal de Google"), -1, null, 5);
-                return;
-            }
-        }
+        Uri u;
+        return Uri.TryCreate(enlace, UriKind.Absolute, out u) && u.Scheme == "https" && u.AbsolutePath.EndsWith(".ics");
+    }
+
+    // Vacío lo quita
+    void PonerAgenda(string enlace)
+    {
         Registry.SetValue(ClaveNotch, "Agenda", enlace);
         citas = new List<Cita>();
         PintarCitas();
+        if (ajustes != null) Aj<Button>("QuitarAgenda").IsEnabled = enlace != "";
         LeerAgenda(true);
     }
 
@@ -163,9 +168,9 @@ partial class Notch
             if (enlace != EnlaceAgenda()) return; // lo han quitado mientras tanto
             citas = leidas;
             PintarCitas();
-            if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("Calendario puesto"), citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"), -1, null, 4);
+            if (contarlo) Contar(Idioma.Tr("Calendario puesto: ") + citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"));
         }
-        catch (Exception) { if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("No se puede leer el calendario"), Idioma.Tr("Mira el enlace o la conexión"), -1, null, 5); }
+        catch (Exception) { if (contarlo) Contar(Idioma.Tr("No se puede leer el calendario. Mira el enlace o la conexión")); }
         finally { leyendoAgenda = false; }
     }
 

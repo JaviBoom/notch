@@ -185,15 +185,7 @@
     <Border x:Name="Sistema" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed">
       <Border.ContextMenu>
         <ContextMenu x:Name="Menu">
-          <MenuItem x:Name="Iconos" Header="Iconos propios a la izquierda" IsCheckable="True"/>
-          <MenuItem x:Name="Central" Header="Cerrar ventanas con el botón central" IsCheckable="True"/>
-          <MenuItem x:Name="Mesa" Header="Portapapeles, archivos y notas" IsCheckable="True"/>
-          <MenuItem x:Name="LetraBarra" Header="Letra de la canción en la barra" IsCheckable="True"/>
-          <MenuItem x:Name="Atajo" Header="Silenciar el micrófono con Ctrl+Alt+M" IsCheckable="True"/>
-          <MenuItem x:Name="Aero" Header="Estilo Frutiger Aero" IsCheckable="True"/>
-          <MenuItem x:Name="GitHub" Header="Avisar de lo que subo a GitHub (con gh)" IsCheckable="True"/>
-          <MenuItem x:Name="Calendario" Header="Mi calendario (copia antes el enlace iCal)" IsCheckable="True"/>
-          <MenuItem x:Name="Inicio" Header="Abrir al encender el PC" IsCheckable="True"/>
+          <MenuItem x:Name="Ajustes" Header="Ajustes"/>
           <Separator/>
           <MenuItem x:Name="Cerrar" Header="Cerrar y volver a la barra de Windows"/>
         </ContextMenu>

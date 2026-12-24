@@ -32,21 +32,21 @@ Y además:
 - También avisa al acabar una descarga o conectar un USB (al pulsar el aviso se abre), con Bloq Mayús y el modo avión, si a los cascos les queda poco, 15 minutos antes de una cita y si va a llover en la próxima hora (con el tiempo puesto).
 - Si activas lo gastado de Claude, avisa al pasar del 90 % y cuando se renueva.
 - Avisa cuando Claude Code acaba algo que le ha llevado más de un minuto.
-- Si lo activas en el clic derecho y tienes [gh](https://cli.github.com) con la sesión iniciada, dice si lo último que has subido a GitHub ha pasado sus pruebas o ha fallado. Al pulsar el aviso se abre.
-- Si lo activas en el clic derecho, la letra de la canción va saliendo en la propia barra, debajo del título.
+- Si lo activas en los Ajustes y tienes [gh](https://cli.github.com) con la sesión iniciada, dice si lo último que has subido a GitHub ha pasado sus pruebas o ha fallado. Al pulsar el aviso se abre.
+- Si lo activas en los Ajustes, la letra de la canción va saliendo en la propia barra, debajo del título.
 - En vídeos y audios de más de 12 minutos, el panel de música tiene botones de atrás 10 segundos y adelante 30.
 - Avisa si quedan menos de 10 GB en el disco de Windows.
 - Un punto sobre el altavoz dice si algún programa usa el micrófono (naranja) o la cámara (verde). En el panel de sonido pone cuál.
 - Con un juego, un vídeo o una presentación a pantalla completa se esconde y casi no trabaja.
 - Sin cable o con el ahorro de energía se quitan las animaciones, para gastar menos.
 - Se adapta al tema claro y al oscuro.
-- Con el clic derecho se puede poner un estilo Frutiger Aero: un brillo suave sobre el negro y sus propios iconos.
+- En los Ajustes se puede poner un estilo Frutiger Aero: un brillo suave sobre el negro y sus propios iconos.
 - Con la ciudad puesta, el calendario enseña el tiempo de los próximos siete días.
 - Aleatorio y repetir, si el reproductor deja cambiarlos.
 - Si hay dos reproductores abiertos, el panel de música tiene un botón para pasar de uno a otro.
 - El panel de red dice si hay una VPN conectada.
 - Cronómetro, además del temporizador: se cambia pulsando su texto en el calendario.
-- Silenciar el micrófono con Ctrl+Alt+M desde cualquier programa (se enciende en el clic derecho).
+- Silenciar el micrófono con Ctrl+Alt+M desde cualquier programa (se enciende en los Ajustes).
 - Copiar un color de la pantalla, desde el icono del portapapeles.
 - Salud de la batería: cuánto le cabe comparado con cuando era nueva.
 - Puede avisar cuando la batería llega al 80 %, para desenchufarla.
@@ -55,16 +55,18 @@ Las capturas son de la interfaz de verdad, con datos inventados.
 
 ## Descargar
 
-Está en pruebas: de momento solo se ha probado en un portátil con Windows 11 de 64 bits en español. En un Windows en otro idioma sale en inglés, y puede que falten cosas, como los puntos de las ventanas abiertas. El idioma se puede elegir con `Notch.exe --idioma es` o `Notch.exe --idioma en`, cerrándola y volviéndola a abrir.
+Está en pruebas: de momento solo se ha probado en dos PC, un portátil y un sobremesa, con Windows 11 de 64 bits en español. Necesita la barra de tareas normal de Windows 11, siempre a la vista: no funciona con «Ocultar automáticamente» ni con programas que la cambien. En un Windows en otro idioma sale en inglés, y puede que falten cosas, como los puntos de las ventanas abiertas. El idioma se puede elegir en los Ajustes.
 
 1. Baja el zip de la [última versión](https://github.com/JaviBoom/notch/releases/latest) y descomprímelo en una carpeta que no vayas a mover.
-2. Abre `Notch.exe`. No hay que instalar nada.
+2. Abre `Notch.exe`. No hay que instalar nada. La primera vez salen los Ajustes.
+
+![La ventana de Ajustes](capturas/ajustes.png)
 
 El programa no está firmado, así que Windows puede avisar o no dejar abrirlo. Si no te fías del zip, el código está aquí entero y lo puedes compilar tú. Si lo bloquea el Control inteligente de aplicaciones, compilarlo tampoco sirve: no merece la pena quitar esa protección solo por esto.
 
 Es una ventana colocada encima de la barra, y al cerrarla vuelve la de siempre. Lo que se cambia en los paneles (volumen, brillo, wifi, modo de energía, ahorro con batería) sí son ajustes de Windows y se quedan puestos.
 
-Para quitarlo: desactiva "Ahorrar siempre con batería" si lo habías puesto, desmarca "Abrir al encender el PC" con el clic derecho, ciérralo y borra la carpeta. Las notas están aparte, en `%LocalAppData%\Notch`.
+Para quitarlo: desactiva "Ahorrar siempre con batería" si lo habías puesto, desmarca en los Ajustes "Abrir al encender el PC" y los iconos, ciérralo y borra la carpeta. Las notas están aparte, en `%LocalAppData%\Notch`.
 
 Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issues) con tu versión de Windows. Junto al programa puede haber un `errores.log`: míralo antes de pegarlo, que las issues son públicas.
 
@@ -72,10 +74,11 @@ Si algo falla, cuéntalo en las [issues](https://github.com/JaviBoom/notch/issue
 
 - Rueda del ratón encima para el volumen, y botón central sobre la música para pausar.
 - Doble clic en un hueco vacío de la barra para ver el escritorio, y otra vez para volver.
-- Con «Cerrar ventanas con el botón central» marcado en el clic derecho, pulsar un icono con la rueda cierra la última ventana que usaste de ese programa. Sin marcar, Windows abre otra ventana, como siempre.
-- Clic derecho para abrirlo al encender el PC o cerrarlo.
-- Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego clic derecho en la barra y marca "Mi calendario". Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
-- Para ver el tiempo: `Notch.exe --ciudad "Madrid"`. Sale en un minuto.
+- Con «Cerrar ventanas con el botón central» marcado en los Ajustes, pulsar un icono con la rueda cierra la última ventana que usaste de ese programa. Sin marcar, Windows abre otra ventana, como siempre.
+- Clic derecho en la hora o en la música para abrir los Ajustes o cerrarlo. Si ya está abierto, abrir otra vez `Notch.exe` o su icono también lleva a los Ajustes.
+- Para ver tu Google Calendar: en su web, Configuración, tu calendario, "Integrar el calendario", copia la dirección secreta en formato iCal. Luego pégala en los Ajustes. Esa dirección deja leer tu calendario a quien la tenga: no la compartas.
+- Para ver el tiempo: escribe tu ciudad en los Ajustes.
+- Para enterarte de las versiones nuevas: marca en los Ajustes «Avisar de versiones nuevas». Solo avisa, no se instala nada sola.
 - Para que avise cuando Claude Code espera tu permiso, añade a su `settings.json`: `"hooks": {"Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "mkdir -p \"$LOCALAPPDATA/Notch\" && cat > \"$LOCALAPPDATA/Notch/claude.json\""}]}]}`. Tarda unos segundos y solo avisa si no estás en la terminal.
 - Para ver lo gastado de Claude Code: haz que tu `statusLine` guarde en `.claude\limites.json`, en tu carpeta de usuario, el objeto `rate_limits` que recibe. Se actualiza al usar Claude Code.
 - La música se quita si no suena nada, tras 5 minutos en pausa o si los iconos no dejan hueco.
@@ -88,7 +91,7 @@ Compila con lo que ya trae Windows y lo abre.
 
 ## Privacidad
 
-Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. Para saber cuándo acaba Claude Code se mira el final de sus registros en tu PC, y tampoco sale de ahí. El programa solo pide cuatro cosas a internet, y las tres últimas solo si las activas: la letra, el tiempo, tu calendario y el estado de lo que subes a GitHub, que lo pregunta `gh` con su propia sesión.
+Las notificaciones solo se enseñan: ni se guardan ni se mandan a ningún sitio. Para saber cuándo acaba Claude Code se mira el final de sus registros en tu PC, y tampoco sale de ahí. El programa solo pide cinco cosas a internet, y las cuatro últimas solo si las activas: la letra, el tiempo, tu calendario, si hay una versión nueva (una vez al día, a GitHub) y el estado de lo que subes a GitHub, que lo pregunta `gh` con su propia sesión.
 
 Lo que copias se queda en la memoria mientras el programa está abierto: no se guarda en disco, y no se coge lo que los gestores de contraseñas marcan como privado. Las notas y la lista de archivos sí se guardan, en `%LocalAppData%\Notch`. El texto de la pantalla lo lee Windows en tu PC.
 

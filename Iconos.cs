@@ -204,7 +204,7 @@ class Iconos
     }
 
     // Dibujos propios sobre una cuadrícula de 20, con el mismo peso que el logo de Inicio
-    static Path Trazo(string datos)
+    public static Path Trazo(string datos)
     {
         return new Path
         {
