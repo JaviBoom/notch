@@ -42,6 +42,6 @@ jobs:
           if ($delExe -ne "$version.0" -and $delExe -ne $version) { throw "La etiqueta dice $version y Notch.exe, $delExe" }
           Compress-Archive Notch.exe, LICENSE "Notch-$version.zip"
           $suma = (Get-FileHash "Notch-$version.zip" -Algorithm SHA256).Hash.ToLower()
-          "SHA-256: ``$suma``" | Out-File notas.md -Encoding utf8
-          gh release create $env:GITHUB_REF_NAME "Notch-$version.zip" --title $env:GITHUB_REF_NAME --generate-notes --notes-file notas.md
+          "SHA-256: ``$suma``" | Out-File notas.md -Encoding ascii
+          gh release create $env:GITHUB_REF_NAME "Notch-$version.zip" --title $env:GITHUB_REF_NAME --notes-file notas.md
           if ($LASTEXITCODE) { exit 1 }

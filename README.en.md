@@ -20,7 +20,7 @@ Each icon opens its own panel when you hover over it or click it.
 | --- | --- |
 | Music | Controls, progress, volume and synced lyrics. Click the cover to open the app that is playing. With two players open, a button switches between them. |
 | Clock | Calendar, your next Google Calendar events, the weather, a study timer and a stopwatch. |
-| Battery | Charge, time left, battery health, brightness, power mode, and keeping the screen on for 2 hours. |
+| Battery | Charge, time left, battery health, brightness, power mode, and keeping the screen on for 2 hours. On a PC without a battery, monitor brightness (if the monitor allows it) and keeping the screen on are in the computer panel. |
 | Sound | Volume for the PC and for each app, output device, Bluetooth headphone battery and muting the microphone. |
 | Bluetooth | Turning it on or off and what is connected, with its battery. The icon shows if there is room; otherwise it is in the network panel. |
 | Network | Connection, current speed, whether a VPN is on, Wi-Fi and Bluetooth. |

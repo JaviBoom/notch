@@ -16,6 +16,9 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
   - Publicar: cambiar `AssemblyVersion`, y subir la etiqueta `v0.23.0`. GitHub compila, hace el zip y crea la versión.
   - Para probar sin cerrar la barra puesta: una copia con otro `Mutex`, otro evento, otra clave de registro y otra `CarpetaMesa`. La clave Run es la misma: no tocar ahí «Abrir al encender el PC».
 
+- Brillo de monitores externos, en `main` después de la v0.23.0: por el cable (DDC/CI, `Pantalla.Monitor`), solo el monitor principal y si lo tiene activado. Probado con el LG del sobremesa. Sin batería, el brillo, «No apagar la pantalla» y la luz nocturna salen en el panel del equipo (`PantallaAlEquipo`).
+- Las notas de cada versión se escriben a mano después de publicar (`gh release edit`): la automática solo pone el SHA-256.
+
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
 - Funciona en el sobremesa (sin batería, 2560x1080), desde el 24 dic.
@@ -115,7 +118,6 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - `Extras.cs`: punto de micrófono (naranja) y cámara (verde) sobre el altavoz, descargas, USB con "Expulsar" en el panel del equipo, no apagar la pantalla (2 horas, en el panel de batería), minutos estudiados, cascos con poca batería, Bloq Mayús, recortar la pantalla y el tiempo.
 - La isla se puede pulsar solo cuando trae una acción (descarga y USB). Una descarga solo se abre de un clic si es un documento, imagen o similar; los programas se enseñan en su carpeta.
 - USB: solo los que Windows da como extraíbles. Un disco duro externo no sale.
-- "No apagar la pantalla" está en el panel de batería, así que en el sobremesa no se ve.
 - El tiempo necesita ciudad (en los Ajustes; vacío la quita). Va a Open-Meteo con las coordenadas a un decimal.
 - `Agenda.cs`: Google Calendar por su dirección secreta iCal. Se pega en los Ajustes; queda en `HKCU\Software\Notch`, nunca en el repo ni en una issue. Es de solo lectura. El almacén de citas de Windows está vacío en el portátil, por eso no se usa.
 - Las citas salen en el panel (4) y en azul en el mes, y la isla avisa 15 minutos antes. En la barra no hay sitio fijo para la próxima.

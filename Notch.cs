@@ -158,6 +158,7 @@ partial class Notch
         foreach (var i in new[] { "IconoBluetooth", "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), AnchoBluetooth, false);
         foreach (var i in new[] { "IconoMesa", "Campana" }) Aero.Ilustrar(El<TextBlock>(i), 22, false);
         Aero.Ilustrar(sinCaratula, 0, false);
+        Aero.Ilustrar(El<TextBlock>("Sol"), 0, false);
         El<Border>("Avisos").Background = Aero.Pincel("OrbeRojo", Pila.Rojo);
         Aero.Ilustrar(El<TextBlock>("IslaIcono"), 26, true);
         zonas[Vista.Bateria].Child = pila;
@@ -601,7 +602,8 @@ partial class Notch
         if (v == Vista.Bateria) { LeerEnergia(); LeerSalud(); }
         if (v == Vista.Musica) BuscarLetra();
         if (v == Vista.Mesa) PintarMesa();
-        if (v == Vista.Bateria) { LeerBrillo(); pilaGrande.Llenar(); LeerReloj(); }
+        if (v == Vista.Bateria || v == Vista.Equipo) LeerBrillo();
+        if (v == Vista.Bateria) { pilaGrande.Llenar(); LeerReloj(); }
         foreach (var p in paneles)
         {
             if (p.Key == v)
@@ -800,6 +802,18 @@ partial class Notch
     // De \\?\SWD#MMDEVAPI#{0.0.0.00000000}.{...}#{...} interesa lo del medio
     static string IdAudio(string id) { return id.Split('#')[2]; }
 
+    // Sin batería no hay panel de batería, que es donde está lo de la pantalla
+    void PantallaAlEquipo()
+    {
+        var equipo = (StackPanel)paneles[Vista.Equipo].Child;
+        foreach (var que in new FrameworkElement[] { El<StackPanel>("FilaBrillo"), El<Button>("Encendida"), El<Button>("LuzNocturna") })
+        {
+            if (que.Parent == equipo) return;
+            ((StackPanel)que.Parent).Children.Remove(que);
+            equipo.Children.Insert(equipo.Children.IndexOf(El<Button>("Recortar")), que);
+        }
+    }
+
     async void LeerBrillo()
     {
         int b = await Task.Run(() => Pantalla.Brillo());
@@ -869,6 +883,7 @@ partial class Notch
         }
         if (tic < repintarHasta) PintarFondo();
         zonas[Vista.Bateria].Visibility = hay ? Visibility.Visible : Visibility.Collapsed;
+        if (e.Bateria == 128) PantallaAlEquipo(); // no tiene; con 255 es que no se sabe
         if (hay)
         {
             bool corriente = e.Corriente == 1, carga = corriente && (e.Bateria & 8) != 0 && e.Porcentaje < 100; // Windows la para cerca del 100 % o si hay un límite puesto
@@ -1820,7 +1835,7 @@ static class Pantalla
         catch (ManagementException) { } // monitor externo: no avisa
     }
 
-    // -1 si no se puede cambiar, como en los monitores externos
+    // -1 si no se puede cambiar
     public static int Brillo()
     {
         try
@@ -1829,17 +1844,48 @@ static class Pantalla
                 foreach (ManagementObject m in b.Get()) return (byte)m["CurrentBrightness"];
         }
         catch (ManagementException) { }
-        return -1;
+        int externo = -1;
+        Monitor((m, min, ahora, max) => externo = (int)Math.Round((ahora - min) * 100.0 / (max - min)));
+        return externo;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Fisico { public IntPtr Mango; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Nombre; }
+
+    static readonly object turno = new object();
+
+    // Los monitores externos se manejan por el cable (DDC/CI), si lo tienen activado. Cada pregunta tarda unos 50 ms
+    static void Monitor(Action<IntPtr, int, int, int> usar)
+    {
+        lock (turno)
+        {
+            var principal = MonitorFromPoint(0, 1);
+            int cuantos, min, ahora, max;
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(principal, out cuantos) || cuantos == 0) return;
+            var fisicos = new Fisico[cuantos];
+            if (!GetPhysicalMonitorsFromHMONITOR(principal, cuantos, fisicos)) return;
+            try { if (GetMonitorBrightness(fisicos[0].Mango, out min, out ahora, out max) && max > min) usar(fisicos[0].Mango, min, ahora, max); }
+            finally { DestroyPhysicalMonitors(cuantos, fisicos); }
+        }
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(long punto, int cual);
+    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr monitor, out int cuantos);
+    [DllImport("dxva2.dll", CharSet = CharSet.Unicode)] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr monitor, int cuantos, [Out] Fisico[] fisicos);
+    [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(IntPtr mango, out int min, out int ahora, out int max);
+    [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(IntPtr mango, int brillo);
+    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(int cuantos, Fisico[] fisicos);
 
     public static void Poner(int brillo)
     {
+        bool hecho = false;
         try
         {
             using (var b = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))
-                foreach (ManagementObject m in b.Get()) m.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)brillo });
+                foreach (ManagementObject m in b.Get()) { m.InvokeMethod("WmiSetBrightness", new object[] { 0u, (byte)brillo }); hecho = true; }
         }
         catch (ManagementException) { }
+        if (!hecho) Monitor((m, min, ahora, max) => SetMonitorBrightness(m, min + (int)Math.Round(brillo * (max - min) / 100.0)));
     }
 }
 
