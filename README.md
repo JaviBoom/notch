@@ -20,6 +20,7 @@ Cada icono abre su propio panel al pasar el ratón o al pulsarlo.
 | Hora | Calendario, tus próximas citas de Google Calendar, el tiempo y un temporizador de estudio: 25 minutos y 5 de descanso, o 50 y 10 (pulsa el texto para cambiarlo), con la cuenta atrás en la barra y lo que llevas hoy y en la semana. |
 | Batería | Carga, tiempo que queda, brillo, modo de energía, ahorro siempre que no haya cable y no apagar la pantalla durante 2 horas. |
 | Sonido | Volumen general y de cada aplicación, salida (cascos, altavoces...), batería de los cascos Bluetooth y silenciar el micrófono. |
+| Bluetooth | Encenderlo o apagarlo y lo que hay conectado, con su batería. El icono sale si hay sitio; si no, se cambia en el de la red. |
 | Red | Conexión, lo que baja y sube ahora mismo, wifi y Bluetooth. |
 | Avisos | Notificaciones agrupadas, con el icono de su programa. Al pulsar una se abre. |
 | Equipo | Uso del procesador, la memoria y el disco, y los programas que más memoria gastan, con un botón para cerrarlos. También expulsa los USB y recorta la pantalla. |

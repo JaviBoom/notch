@@ -10,6 +10,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
   - Fallo grave arreglado: si `Tic` lanzaba una excepción, WPF no volvía a poner en marcha el `DispatcherTimer` y la barra se quedaba parada para siempre. Comprobado provocándolo. Quien añada otro temporizador, que capture dentro.
   - Aviso de versiones nuevas (`MirarVersion`), apagado de serie. Probado con una copia que se creía la 0.1.0.
   - Iconos propios: los de los Ajustes y el logo salen de `iconos/render.py` (Blender); `notch.ico` se saca de `logo.png` a 512. Los de la barra en el estilo normal son trazos en `Aero.cs` (`trazos`).
+  - Bluetooth (`Bluetooth.cs`): icono a la izquierda de la red con su panel. Solo sale si el PC tiene y cabe dejando 3 puntos a cada lado de cada icono; atenuado si está apagado. En el sobremesa cabe porque no hay batería, y de paso llena el hueco que quedaba junto a los iconos ocultos. Sin Bluetooth, `Apretar` separa los iconos hasta 8 puntos. Visto apagado; encendido y con aparatos conectados, sin probar.
   - Publicar: cambiar `AssemblyVersion`, y subir la etiqueta `v0.23.0`. GitHub compila, hace el zip y crea la versión.
   - Para probar sin cerrar la barra puesta: una copia con otro `Mutex`, otro evento, otra clave de registro y otra `CarpetaMesa`. La clave Run es la misma: no tocar ahí «Abrir al encender el PC».
 
@@ -67,7 +68,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Modo avión: se lee del registro (`SystemRadioState`) dos veces por segundo y sale en la isla. Sin probar con la tecla.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
-- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo|claude` (con el otro cerrado antes).
+- Para ver un panel sin ratón: `Notch.exe --ver musica|bluetooth|red|sonido|bateria|calendario|avisos|equipo|claude` (con el otro cerrado antes).
 - Las animaciones continuas (barritas con `Audio.Nivel`, brillo de la batería) solo van con el cargador puesto. Sin él las barritas desaparecen y la pila queda fija. Es decisión de Javier.
 - Batería: pila tumbada con el número dentro. Antes fue el icono de Windows y luego una bola de líquido, y ninguna le gustó.
 - Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en los Ajustes).

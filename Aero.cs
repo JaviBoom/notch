@@ -44,6 +44,7 @@ static class Aero
     static readonly Dictionary<string, Geometry> trazos = new Dictionary<string, string>
     {
         { "\uE701", "M2,8 A11.3,11.3 0 0 1 18,8 M5.2,11.5 A6.8,6.8 0 0 1 14.8,11.5 M10,15.6 V15.7" }, // wifi
+        { "\uE702", "M6,6.3 L14,13.7 L10,17.5 V2.5 L14,6.3 L6,13.7" }, // bluetooth
         { "\uE839", "M3,4 H17 V13.5 H13.6 V16.5 H6.4 V13.5 H3 Z M7,4.5 V8 M10,4.5 V8 M13,4.5 V8" }, // cable
         { "\uEB5E", "M2,8 A11.3,11.3 0 0 1 18,8 M5.2,11.5 A6.8,6.8 0 0 1 9.5,9.4 M12.6,12 L17.2,16.6 M17.2,12 L12.6,16.6" }, // sin red
         { "\uE74F", Altavoz + "M12.6,7.8 L17,12.2 M17,7.8 L12.6,12.2" }, { "\uE992", Altavoz }, { "\uE993", Altavoz + Onda1 }, { "\uE994", Altavoz + Onda1 + Onda2 }, { "\uE995", Altavoz + Onda1 + Onda2 + Onda3 },

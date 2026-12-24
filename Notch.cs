@@ -77,7 +77,7 @@ static class Tono
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
-enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude, Mesa }
+enum Vista { Nada, Musica, Bluetooth, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude, Mesa }
 
 partial class Notch
 {
@@ -154,7 +154,7 @@ partial class Notch
             zonas[v].MouseLeftButtonUp += (o, e) => encimaDesde = DateTime.MinValue; // con un clic sale sin esperar
         }
         isla = El<Border>("Isla");
-        foreach (var i in new[] { "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), 19, false);
+        foreach (var i in new[] { "IconoBluetooth", "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), AnchoBluetooth, false);
         foreach (var i in new[] { "IconoMesa", "Campana" }) Aero.Ilustrar(El<TextBlock>(i), 22, false);
         El<Border>("Avisos").Background = Aero.Pincel("OrbeRojo", Pila.Rojo);
         Aero.Ilustrar(El<TextBlock>("IslaIcono"), 26, true);
@@ -206,7 +206,8 @@ partial class Notch
         El<Button>("Bluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
         // Para meter contraseñas o emparejar aparatos, mejor las ventanas de Windows
         El<Button>("CambiarRed").Click += (o, e) => AbrirWindows("ms-availablenetworks:");
-        El<Button>("Aparatos").Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
+        El<Button>("CambiarBluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
+        foreach (var a in new[] { "Aparatos", "AparatosBluetooth" }) El<Button>(a).Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
         // Windows no deja cambiar estos tres desde otro programa: se abre su ajuste
         El<Button>("LuzNocturna").Click += (o, e) => AbrirWindows("ms-settings:nightlight");
         El<Button>("Mezclador").Click += (o, e) => AbrirWindows("ms-settings:apps-volume");
@@ -287,7 +288,7 @@ partial class Notch
         reloj.Tick += (o, e) => { try { Tic(); } catch (Exception x) { Apuntar(x); } tic++; }; // si se escapa un fallo, WPF no vuelve a poner en marcha el reloj y la barra se queda parada
         reloj.Start();
 
-        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos | equipo | claude
+        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | bluetooth | red | sonido | bateria | calendario | avisos | equipo | claude
         if (ver != null && Enum.TryParse(ver, true, out vistaForzada)) abiertoHasta = DateTime.Now.AddSeconds(8);
     }
 
@@ -307,7 +308,7 @@ partial class Notch
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
-        if (tic % 600 == 0) PintarRed(); // por si se escapa algún aviso
+        if (tic % 600 == 0) { PintarRed(); LeerBluetooth(); } // por si se escapa algún aviso
         if (tic % (animar ? 30 : 100) == 0) LeerAvisos();
         if (tic % (vista == Vista.Equipo ? 20 : animar ? 30 : 100) == 0) LeerEquipo();
 
@@ -412,20 +413,25 @@ partial class Notch
         isla.Height = musica.Height;
     }
 
-    // El hueco es el que deja Windows, y lo nuestro puede ocupar más: se juntan los iconos, o se cortaría el de la red contra la flecha
+    // El hueco es el que deja Windows, y lo nuestro puede ocupar más o menos: se juntan o se separan los iconos.
+    // Si no, se cortaría el de la red contra la flecha o quedaría un hueco entre los dos
     void Apretar()
     {
         var fila = ((StackPanel)sistema.Child).Children.OfType<Border>().ToList();
-        var zonasAnchas = fila.Where(z => z.Name != "Escritorio").ToList();
-        double ahora = zonasAnchas[0].Padding.Left;
-        double borde = Borde(fila.Sum(z => z.DesiredSize.Width) - ahora * 2 * zonasAnchas.Count, sistema.Width, zonasAnchas.Count);
-        if (borde != ahora) foreach (var z in zonasAnchas) z.Padding = new Thickness(borde, 0, borde, 0);
+        var bt = zonas[Vista.Bluetooth];
+        var otras = fila.Where(z => z != bt && z.Name != "Escritorio" && z.Visibility == Visibility.Visible).ToList();
+        double contenido = otras.Sum(z => z.Child.DesiredSize.Width + z.Margin.Left + z.Margin.Right), sitio = sistema.Width - El<Border>("Escritorio").Width;
+        double borde = Borde(contenido, sitio, otras.Count), conBluetooth = Borde(contenido + AnchoBluetooth, sitio, otras.Count + 1);
+        bool cabe = bluetooth != null && conBluetooth >= 3;
+        if (cabe) borde = conBluetooth;
+        bt.Visibility = cabe ? Visibility.Visible : Visibility.Collapsed;
+        if (borde != bt.Padding.Left) foreach (var z in otras.Concat(new[] { bt })) z.Padding = new Thickness(borde, 0, borde, 0);
     }
 
-    // Lo que se deja a cada lado de un icono: 5 si cabe, y lo justo si no
+    // Lo que se deja a cada lado de un icono: 8 si cabe, y lo justo si no
     static double Borde(double contenido, double sitio, int cuantas)
     {
-        return Math.Max(0, Math.Min(5, Math.Floor((sitio - contenido) / cuantas) / 2));
+        return Math.Max(0, Math.Min(8, Math.Floor((sitio - contenido) / cuantas) / 2));
     }
 
     void PintarIconos()
@@ -587,6 +593,7 @@ partial class Notch
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Calendario) { PintarEstudiado(); PintarCitas(); if (DateTime.Now - agendaLeida > TimeSpan.FromMinutes(5)) LeerAgenda(false); }
         if (v == Vista.Equipo) { PintarUsb(); cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
+        if (v == Vista.Bluetooth) LeerBluetooth();
         if (v == Vista.Red) { LeerRed(); EmpezarVelocidad(); }
         if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); LeerAplicaciones(); }
         if (v == Vista.Bateria) { LeerEnergia(); LeerSalud(); }
@@ -1575,7 +1582,7 @@ partial class Notch
             && Equipo.Parte(25, 100) == 0.75 && !Equipo.SePuede("svchost", Environment.SystemDirectory + "\\svchost.exe") && !Equipo.SePuede("Notch", "C:\\x\\Notch.exe") && Equipo.SePuede("brave", "C:\\x\\brave.exe") && Equipo.Parte(0, 0) == 0 && Equipo.Gigas(1.5 * (1 << 30)) == "1,5 GB" && Equipo.Gigas(300 * (1 << 20)) == "300 MB"
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
-            && Borde(150, 211, 5) == 5 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
+            && Borde(150, 211, 5) == 6 && Borde(100, 211, 5) == 8 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
             && Idioma.EnIngles(null, "en") && !Idioma.EnIngles(null, "es") && !Idioma.EnIngles("es", "en") && Idioma.EnIngles("en", "es") && Idioma.EnIngles("", "de")
             && Iconos.Prueba() && EsVpn(NetworkInterfaceType.Ppp, "") && EsVpn(NetworkInterfaceType.Tunnel, "WireGuard Tunnel") && !EsVpn(NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection (6) I219-LM")
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;

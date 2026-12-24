@@ -65,6 +65,11 @@
     <GeometryDrawing Geometry='M2.36,11.87 A20,20 0 0 1 29.64,11.87'><GeometryDrawing.Pen><Pen Thickness='3.4' StartLineCap='Round' EndLineCap='Round' LineJoin='Round'><Pen.Brush><LinearGradientBrush StartPoint='0,0' EndPoint='0,1'><GradientStop Color='#ABE788' Offset='0'/><GradientStop Color='#6ECB65' Offset='1'/></LinearGradientBrush></Pen.Brush></Pen></GeometryDrawing.Pen></GeometryDrawing>
     <GeometryDrawing Geometry='M13.4,25.4 A2.6,2.6 0 1 1 18.6,25.4 A2.6,2.6 0 1 1 13.4,25.4 Z'><GeometryDrawing.Brush><LinearGradientBrush StartPoint='0,0' EndPoint='0,1'><GradientStop Color='#ABE788' Offset='0'/><GradientStop Color='#6ECB65' Offset='1'/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
   </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+  <DrawingImage x:Key='&#xE702;'><DrawingImage.Drawing><DrawingGroup>
+    <GeometryDrawing Brush='Transparent' Geometry='M0,0 H32 V32 H0 Z'/>
+    <GeometryDrawing Geometry='M16,2 A9.5,9.5 0 0 1 25.5,11.5 V20.5 A9.5,9.5 0 0 1 6.5,20.5 V11.5 A9.5,9.5 0 0 1 16,2 Z'><GeometryDrawing.Brush><LinearGradientBrush StartPoint='0,0' EndPoint='0,1'><GradientStop Color='#5CB0F0' Offset='0'/><GradientStop Color='#2F86D6' Offset='1'/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+    <GeometryDrawing Geometry='M11.2,11.6 L20.4,20.2 L16,24.4 V7.6 L20.4,11.8 L11.2,20.4'><GeometryDrawing.Pen><Pen Brush='White' Thickness='2.2' StartLineCap='Round' EndLineCap='Round' LineJoin='Round'/></GeometryDrawing.Pen></GeometryDrawing>
+  </DrawingGroup></DrawingImage.Drawing></DrawingImage>
   <DrawingImage x:Key='&#xE839;'><DrawingImage.Drawing><DrawingGroup>
     <GeometryDrawing Brush='Transparent' Geometry='M0,0 H32 V32 H0 Z'/>
     <GeometryDrawing Geometry='M13,21 H19 L20.5,26 H11.5 Z'><GeometryDrawing.Brush><LinearGradientBrush StartPoint='0,0' EndPoint='0,1'><GradientStop Color='#9FADBA' Offset='0'/><GradientStop Color='#B8C5CF' Offset='1'/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>

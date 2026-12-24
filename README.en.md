@@ -22,6 +22,7 @@ Each icon opens its own panel when you hover over it or click it.
 | Clock | Calendar, your next Google Calendar events, the weather, a study timer and a stopwatch. |
 | Battery | Charge, time left, battery health, brightness, power mode, and keeping the screen on for 2 hours. |
 | Sound | Volume for the PC and for each app, output device, Bluetooth headphone battery and muting the microphone. |
+| Bluetooth | Turning it on or off and what is connected, with its battery. The icon shows if there is room; otherwise it is in the network panel. |
 | Network | Connection, current speed, whether a VPN is on, Wi-Fi and Bluetooth. |
 | Notifications | Grouped, with the icon of their app. Click one to open the app. |
 | System | Processor, memory and disk usage, and the apps using the most memory, with a button to close them. It also ejects USB drives. |
