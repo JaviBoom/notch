@@ -170,8 +170,9 @@ partial class Notch
             PintarCitas();
             if (contarlo) Contar(Idioma.Tr("Calendario puesto: ") + citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"));
         }
-        catch (Exception) { if (contarlo) Contar(Idioma.Tr("No se puede leer el calendario. Mira el enlace o la conexión")); }
+        catch (Exception) { if (contarlo && enlace == EnlaceAgenda()) Contar(Idioma.Tr("No se puede leer el calendario. Mira el enlace o la conexión")); }
         finally { leyendoAgenda = false; }
+        if (enlace != EnlaceAgenda()) LeerAgenda(true); // lo han cambiado mientras se leía el otro
     }
 
     void TicAgenda()
