@@ -2,11 +2,23 @@
 
 Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C# 5, compilado con el `csc.exe` de .NET Framework (sin SDK).
 
-## Estado (23 dic 2026, v0.22.0)
+## Estado (24 dic 2026, v0.23.0)
+
+- v0.23.0 (24 dic), para que la use cualquiera:
+  - Ajustes (`Ajustes.cs`, `Ajustes.xaml`): ventana normal, que sí coge el teclado. Sale la primera vez, con el clic derecho y al abrir `Notch.exe` con él ya puesto (evento `NotchAjustes`). Sustituye a las opciones del clic derecho y a `--ciudad` e `--idioma`. Las casillas usan `Checked`/`Unchecked` y no `Click`, que no llega con un lector de pantalla.
+  - Si pasan 30 s sin poder ponerse (barra que se esconde sola o no reconocida), lo cuenta y ofrece cerrarse.
+  - Fallo grave arreglado: si `Tic` lanzaba una excepción, WPF no volvía a poner en marcha el `DispatcherTimer` y la barra se quedaba parada para siempre. Comprobado provocándolo. Quien añada otro temporizador, que capture dentro.
+  - Aviso de versiones nuevas (`MirarVersion`), apagado de serie. Probado con una copia que se creía la 0.1.0.
+  - Iconos propios: los de los Ajustes y el logo salen de `iconos/render.py` (Blender); `notch.ico` se saca de `logo.png` a 512. Los demás son trazos en `Aero.cs` (`trazos`), por la letra de Segoe a la que sustituyen: los usan la barra y los avisos en el estilo normal, y los botones en los dos (`Plantilla`). Una letra sin trazo sale como letra.
+  - Bluetooth (`Bluetooth.cs`): icono a la izquierda de la red con su panel. Solo sale si el PC tiene y cabe dejando 3 puntos a cada lado de cada icono; atenuado si está apagado. En el sobremesa cabe porque no hay batería, y de paso llena el hueco que quedaba junto a los iconos ocultos. Sin Bluetooth, `Apretar` separa los iconos hasta 8 puntos. Visto apagado; encendido y con aparatos conectados, sin probar.
+  - Recordatorios: suenan a su hora también a pantalla completa o sin sitio en la barra, y salen escritos en cuanto se puede. Probado simulando la pantalla completa.
+  - Calendario: `TZID` se traduce con la tabla de Windows (`icu.dll`). Las citas que se repiten se cuentan en su zona y luego se pasan a la del PC. Probado con una de Tokio inventada.
+  - Publicar: cambiar `AssemblyVersion`, y subir la etiqueta `v0.23.0`. GitHub compila, hace el zip y crea la versión.
+  - Para probar sin cerrar la barra puesta: una copia con otro `Mutex`, otro evento, otra clave de registro y otra `CarpetaMesa`. La clave Run es la misma: no tocar ahí «Abrir al encender el PC».
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
 - Funciona en el portátil.
-- Sin probar en el sobremesa (sin batería y quizá con otra resolución).
+- Funciona en el sobremesa (sin batería, 2560x1080), desde el 24 dic.
 - Cada zona tiene su propio panel: a Javier no le gusta el menú conjunto de Windows.
 - Pendientes en las issues.
 - El repo es público: nada privado en commits, aquí ni en las issues. La descarga es un zip con `Notch.exe` en las releases, compilado del commit que se publica.
@@ -27,16 +39,16 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
   - `OtroReproductor`: el elegido a mano manda hasta que se cierra o lleva un minuto parado mientras suena otro. Probado con dos reproductores falsos.
   - VPN en el panel de red (`EsVpn`): por el nombre del adaptador. Sin probar con una de verdad.
   - Avisos del gasto de Claude al 90 % y al renovarse (`AvisarLimite`). Probados con un archivo inventado.
-- Inglés (v0.22.0, 23 dic): `Idioma` y `Textos.cs`. El código y `Notch.xaml` siguen en español, y ese texto es la clave. Todo lo que se vea va con `Idioma.Tr("...")` y su línea en `Textos.cs`; si falta, sale en español. Los textos con partes se traducen a trozos, así que hay que pensar el orden en inglés. Manda el idioma de Windows, o `--idioma`. Los paneles, vistos en inglés en el portátil; en un Windows en inglés, sin probar.
+- Inglés (v0.22.0, 23 dic): `Idioma` y `Textos.cs`. El código y `Notch.xaml` siguen en español, y ese texto es la clave. Todo lo que se vea va con `Idioma.Tr("...")` y su línea en `Textos.cs`; si falta, sale en español. Los textos con partes se traducen a trozos, así que hay que pensar el orden en inglés. Manda el idioma de Windows, o el de los Ajustes. Los paneles, vistos en inglés en el portátil; en un Windows en inglés, sin probar.
 - Sin permiso para las notificaciones, el panel enseña un botón que lo pide o abre el ajuste (`PedirPermiso`). Sin probar en un PC que no lo tenga dado.
 - `.github/workflows/compilar.yml` compila y pasa la prueba en GitHub con cada subida. Al sacar versión hay que cambiar también `AssemblyVersion` en `Notch.cs`.
 - Icono de red cortado junto a la flecha de ocultos (v0.20.1): la parte derecha mide lo que deja Windows y lo nuestro ocupaba más. `Apretar` junta los iconos lo justo, hasta 10 puntos por zona. Probado quitándole 16 puntos de sitio; con el icono del wifi, sin ver (mide lo mismo que el del cable).
 - El medidor de sonido se queda abierto hasta que cambia la salida: abrirlo cada vez costaba 1,7 ms, diez veces por segundo; ahora 0,05.
 - Aero suave (v0.20.0, 22 dic, decisión de Javier): el azul y verde no le convencía. Ahora los paneles y avisos llevan el negro de siempre con un reflejo poco visible, y los iconos van a medio camino entre minimalista y Frutiger: sin contorno oscuro y con degradados casi planos.
-- Estilo Frutiger Aero (v0.18.0, 22 dic, idea de Javier): opción del clic derecho, apagada de serie (`HKCU\Software\Notch\Aero`). En `Aero.cs` y `Aero.xaml`: pinceles que sustituyen a los de `Notch.xaml`. Solo degradados fijos, para no gastar más. Al cambiarlo se reinicia la barra.
+- Estilo Frutiger Aero (v0.18.0, 22 dic, idea de Javier): opción de los Ajustes, apagada de serie (`HKCU\Software\Notch\Aero`). En `Aero.cs` y `Aero.xaml`: pinceles que sustituyen a los de `Notch.xaml`. Solo degradados fijos, para no gastar más. Al cambiarlo se reinicia la barra.
 - Auditoría del 22 dic (v0.17.1): `Win32.Colores` tarda un fotograma en contestar, así que siempre en otro hilo (paraba la interfaz unos 30 ms cada 5 s y 15 al cambiar de ventana). Enchufado, sin música: de 1,64 a 1,17 % de un núcleo. Las notificaciones solo se leen enteras si cambian. Un recordatorio no lo tapa otro aviso.
 - Letra en la barra (v0.17.0): apagada de serie, porque entonces se pregunta por cada canción. Ancho fijo mientras hay letra. Probada con una canción de verdad el 22 dic: el título arriba y el verso debajo, en el sitio del artista (así lo quiere Javier), y nada se mueve. En el portátil está encendida.
-- Atajo del micrófono (v0.20.0): Ctrl+Alt+M con `RegisterHotKey`, apagado de serie (`AtajoMicro`, clic derecho). A pantalla completa no hay aviso: pita grave al silenciar y agudo al activar (el pitido, sin probar).
+- Atajo del micrófono (v0.20.0): Ctrl+Alt+M con `RegisterHotKey`, apagado de serie (`AtajoMicro`, en los Ajustes). A pantalla completa no hay aviso: pita grave al silenciar y agudo al activar (el pitido, sin probar).
 - Cambiar Windows entre claro y oscuro desde la barra: probado y descartado. Con el color de énfasis puesto, la barra de Windows no cambia y queda a medias.
 - Salud de la batería (v0.19.0): `powercfg /batteryreport`, una vez, al abrir su panel; el informe se borra enseguida. WMI no da la capacidad de fábrica en el portátil.
 - Cronómetro (v0.19.0): tercera opción del temporizador, al pulsar su texto. Por dentro es un tramo de 12 horas contado al revés, así que apunta los minutos igual. Si el PC se suspende, ese rato cuenta.
@@ -44,7 +56,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Temporizador: en la tira solo cabe la cuenta atrás, sin texto. Se pierde si se cierra Notch, pero no si se reinicia solo. A pantalla completa suena y el aviso sale al volver.
 - Gasto (15 dic, de un núcleo): sin cable y con música, 1,4-2 % en reposo, con picos del 6-9 % al cambiar mucho de ventana; con cable y música, 2-4 %. El 0,2 % que ponía aquí no se ha vuelto a ver sin cable. Lo caro es repintar: los paneles van en otra ventana, las barritas cambian a saltos sin animación y el brillo de la pila es una pasada suelta cada 8 s. Una animación que no termina obliga a repintar aunque no se mueva nada.
 
-- `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en el clic derecho de la parte derecha.
+- `Iconos.cs` pinta los iconos de la izquierda encima de los de Windows y deja pasar los clics: abrir, anclar, arrastrar y las miniaturas los lleva la barra de verdad. Si no consigue un icono, deja el hueco transparente. Se quita en los Ajustes.
 - Estilo de los iconos, decidido por Javier: limpio, sin placas ni sombras, y que funcione por encima de todo.
 - Con Inicio abierto, Windows sube la barra a una capa (banda 6) a la que no llega ninguna ventana normal, y se queda ahí un rato. Por eso `Win32.Enganchar` hace a la barra dueña de nuestras ventanas. Solo vale si se engancha con la barra en la banda 1; si al arrancar está atascada arriba, `BajarBarra` abre y cierra Inicio.
 - En la banda 6 Windows miente: `GetWindow` no da ni el orden ni la dueña. Ahí se sube siempre, sin preguntar. Con multitarea y el escritorio la barra se adelanta aunque estemos enganchados, y por eso se vigila cada 10 ms durante medio segundo tras cada cambio de ventana.
@@ -58,10 +70,10 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - Modo avión: se lee del registro (`SystemRadioState`) dos veces por segundo y sale en la isla. Sin probar con la tecla.
 - La flecha de iconos ocultos y los iconos de otros programas son los de Windows: no se tapan.
 - Al cambiar de canción, Brave se queda sin sesión de medios 1-2 s: `SinMusica` espera 5 s antes de darla por acabada.
-- Para ver un panel sin ratón: `Notch.exe --ver musica|red|sonido|bateria|calendario|avisos|equipo|claude` (con el otro cerrado antes).
+- Para ver un panel sin ratón: `Notch.exe --ver musica|bluetooth|red|sonido|bateria|calendario|avisos|equipo|claude` (con el otro cerrado antes).
 - Las animaciones continuas (barritas con `Audio.Nivel`, brillo de la batería) solo van con el cargador puesto. Sin él las barritas desaparecen y la pila queda fija. Es decisión de Javier.
 - Batería: pila tumbada con el número dentro. Antes fue el icono de Windows y luego una bola de líquido, y ninguna le gustó.
-- Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en el clic derecho).
+- Arranca con Windows desde el 15 dic en el portátil (clave Run del registro, se cambia en los Ajustes).
 - Para cambiar la salida de audio se usa `IPolicyConfig`, que no es oficial: si falla, es por una actualización de Windows.
 - Los fallos sueltos quedan en `errores.log`, junto al exe, y la barra sigue abierta.
 - Las notificaciones son privadas: no capturarlas ni registrarlas al probar.
@@ -85,7 +97,7 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - `GitHub.cs`: estado de lo último subido en los 8 repositorios más recientes (incluye Vercel, que lo publica ahí). Con `gh`, cada 2 minutos enchufado, 5 con batería y 30 segundos si hay algo en marcha. Apagado de serie (`HKCU\Software\Notch\GitHub`); en el portátil está encendido.
 - Panel de la hora: barras con lo estudiado de lunes a domingo, y el próximo examen (título con «examen» o «parcial») aunque no esté entre las cuatro próximas citas. Lo del examen solo está probado con datos inventados: falta poner el calendario.
 - Saltar 10 y 30 segundos: probado con un vídeo. Disco casi lleno (menos de 10 GB): el aviso no se ha visto en vivo.
-- Mesa (`Mesa.cs`): un solo icono para portapapeles (12, con 4 imágenes como mucho, solo en memoria), archivos dejados (rutas, no copias), notas y recordatorios, y texto de la pantalla (`OcrEngine`). Se quita con el clic derecho. El portapapeles se lee siempre en un hilo aparte: puede hacer esperar.
+- Mesa (`Mesa.cs`): un solo icono para portapapeles (12, con 4 imágenes como mucho, solo en memoria), archivos dejados (rutas, no copias), notas y recordatorios, y texto de la pantalla (`OcrEngine`). Se quita en los Ajustes. El portapapeles se lee siempre en un hilo aparte: puede hacer esperar.
 - Nuestras ventanas no cogen el teclado; al pulsar en «Apuntar» se activa la de los paneles y con Intro o Escape se devuelve a la que lo tenía.
 - `Background` de las zonas es `#01FFFFFF`: con `Transparent`, el ratón y lo que se arrastra pasan a la barra de Windows.
 - Probado en vivo: copiar texto e imagen, leer texto, escribir una nota, que salte un recordatorio y arrastrar hacia dentro y hacia fuera.
@@ -104,8 +116,8 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
 - La isla se puede pulsar solo cuando trae una acción (descarga y USB). Una descarga solo se abre de un clic si es un documento, imagen o similar; los programas se enseñan en su carpeta.
 - USB: solo los que Windows da como extraíbles. Un disco duro externo no sale.
 - "No apagar la pantalla" está en el panel de batería, así que en el sobremesa no se ve.
-- El tiempo necesita ciudad: `Notch.exe --ciudad "Madrid"` (vacío la quita). Va a Open-Meteo con las coordenadas a un decimal.
-- `Agenda.cs`: Google Calendar por su dirección secreta iCal. Se copia y se marca "Mi calendario" en el clic derecho; queda en `HKCU\Software\Notch`, nunca en el repo ni en una issue. Es de solo lectura. El almacén de citas de Windows está vacío en el portátil, por eso no se usa.
+- El tiempo necesita ciudad (en los Ajustes; vacío la quita). Va a Open-Meteo con las coordenadas a un decimal.
+- `Agenda.cs`: Google Calendar por su dirección secreta iCal. Se pega en los Ajustes; queda en `HKCU\Software\Notch`, nunca en el repo ni en una issue. Es de solo lectura. El almacén de citas de Windows está vacío en el portátil, por eso no se usa.
 - Las citas salen en el panel (4) y en azul en el mes, y la isla avisa 15 minutos antes. En la barra no hay sitio fijo para la próxima.
 - Probado en vivo: calendario (con los festivos públicos de Google), tiempo, descargas y Bloq Mayús. Lo demás, en la issue de pruebas.
 

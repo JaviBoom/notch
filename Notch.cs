@@ -39,7 +39,7 @@ using Sesion = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 [assembly: AssemblyTitle("Notch")]
 [assembly: AssemblyProduct("Notch")]
 [assembly: AssemblyCopyright("Javier Merino Jabalera, licencia MIT")]
-[assembly: AssemblyVersion("0.22.0")]
+[assembly: AssemblyVersion("0.23.0")]
 
 // La barra está escrita en español. En un Windows en otro idioma se enseña en inglés
 static class Idioma
@@ -77,7 +77,7 @@ static class Tono
     public static Color Velo(byte fuerza) { var c = Tinta.Color; return Color.FromArgb(fuerza, c.R, c.G, c.B); }
 }
 
-enum Vista { Nada, Musica, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude, Mesa }
+enum Vista { Nada, Musica, Bluetooth, Red, Sonido, Bateria, Calendario, Avisos, Equipo, Claude, Mesa }
 
 partial class Notch
 {
@@ -137,6 +137,7 @@ partial class Notch
         using (var texto = new StreamReader(s))
             win = (Window)XamlReader.Parse(Idioma.Traducir(texto.ReadToEnd()));
         Aero.Vestir(win.Resources);
+        win.Resources["IconoBoton"] = Aero.Plantilla();
         musica = El<Border>("Musica"); sistema = El<Border>("Sistema"); 
         caratula = El<Border>("Caratula"); caratulaMini = El<Border>("CaratulaMini"); linea = El<Border>("Linea");
         titulo = El<TextBlock>("Titulo"); tituloMini = El<TextBlock>("TituloMini"); artista = El<TextBlock>("Artista"); artistaMini = El<TextBlock>("ArtistaMini");
@@ -154,8 +155,9 @@ partial class Notch
             zonas[v].MouseLeftButtonUp += (o, e) => encimaDesde = DateTime.MinValue; // con un clic sale sin esperar
         }
         isla = El<Border>("Isla");
-        foreach (var i in new[] { "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), 19, false);
+        foreach (var i in new[] { "IconoBluetooth", "IconoRed", "IconoVolumen" }) Aero.Ilustrar(El<TextBlock>(i), AnchoBluetooth, false);
         foreach (var i in new[] { "IconoMesa", "Campana" }) Aero.Ilustrar(El<TextBlock>(i), 22, false);
+        Aero.Ilustrar(sinCaratula, 0, false);
         El<Border>("Avisos").Background = Aero.Pincel("OrbeRojo", Pila.Rojo);
         Aero.Ilustrar(El<TextBlock>("IslaIcono"), 26, true);
         zonas[Vista.Bateria].Child = pila;
@@ -206,7 +208,8 @@ partial class Notch
         El<Button>("Bluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
         // Para meter contraseñas o emparejar aparatos, mejor las ventanas de Windows
         El<Button>("CambiarRed").Click += (o, e) => AbrirWindows("ms-availablenetworks:");
-        El<Button>("Aparatos").Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
+        El<Button>("CambiarBluetooth").Click += (o, e) => CambiarRadio(RadioKind.Bluetooth);
+        foreach (var a in new[] { "Aparatos", "AparatosBluetooth" }) El<Button>(a).Click += (o, e) => AbrirWindows("ms-settings:bluetooth");
         // Windows no deja cambiar estos tres desde otro programa: se abre su ajuste
         El<Button>("LuzNocturna").Click += (o, e) => AbrirWindows("ms-settings:nightlight");
         El<Button>("Mezclador").Click += (o, e) => AbrirWindows("ms-settings:apps-volume");
@@ -225,40 +228,23 @@ partial class Notch
         El<Button>("MesAnterior").Click += (o, e) => { mesVisto--; PintarMes(); };
         El<Button>("MesSiguiente").Click += (o, e) => { mesVisto++; PintarMes(); };
 
-        menu.Opened += (o, e) =>
-        {
-            Win32.SetForegroundWindow(ventana); // si no, el menú no se cierra al hacer clic fuera
-            El<MenuItem>("Inicio").IsChecked = Registry.GetValue(ClaveInicio, "Notch", null) != null;
-        };
+        menu.Opened += (o, e) => Win32.SetForegroundWindow(ventana); // si no, el menú no se cierra al hacer clic fuera
         Application.Current.Exit += (o, e) => Win32.CartelDeWindows(true);
         El<MenuItem>("Cerrar").Click += (o, e) => Application.Current.Shutdown();
-        El<MenuItem>("Inicio").Click += (o, e) =>
-        {
-            if (El<MenuItem>("Inicio").IsChecked)
-                Registry.SetValue(ClaveInicio, "Notch", "\"" + Assembly.GetExecutingAssembly().Location + "\"");
-            else
-                using (var k = Registry.CurrentUser.OpenSubKey(ClaveInicio.Substring(18), true)) k.DeleteValue("Notch", false);
-        };
+        El<MenuItem>("Ajustes").Click += (o, e) => AbrirAjustes();
 
         // Los paneles van en otra ventana: Windows copia la ventana entera en cada fotograma, y así las barritas solo mueven la tira de abajo
         var fondo = new Grid();
         foreach (var p in paneles.Values) { ((Grid)p.Parent).Children.Remove(p); fondo.Children.Add(p); }
         winPaneles = new Window
         {
-            Title = "Notch paneles", Width = win.Width, Height = 540, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = null,
+            Title = "Notch paneles", Width = win.Width, Height = 700, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = null,
             Topmost = true, ShowInTaskbar = false, ShowActivated = false, FontFamily = win.FontFamily, Foreground = win.Foreground, Resources = win.Resources, Content = fondo
         };
         ventana = new WindowInteropHelper(win).EnsureHandle();
         ventanaPaneles = new WindowInteropHelper(winPaneles).EnsureHandle();
         // No roba el foco al hacer clic ni sale en Alt+Tab
         foreach (var h in new[] { ventana, ventanaPaneles }) Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x08000000 | 0x80);
-
-        El<MenuItem>("Iconos").IsChecked = iconosPropios;
-        El<MenuItem>("Iconos").Click += (o, e) =>
-        {
-            iconosPropios = El<MenuItem>("Iconos").IsChecked;
-            Registry.SetValue(ClaveNotch, "Iconos", iconosPropios ? 1 : 0);
-        };
 
         // Lee al momento cuando se abre o cierra algo, y cada pocos segundos por si acaso
         espejo.Cambio += () => { Enganchar(); despierta.Set(); };
@@ -301,10 +287,10 @@ partial class Notch
         Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += o => win.Dispatcher.BeginInvoke(new Action(PintarRed));
 
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        reloj.Tick += (o, e) => Tic();
+        reloj.Tick += (o, e) => { try { Tic(); } catch (Exception x) { Apuntar(x); } tic++; }; // si se escapa un fallo, WPF no vuelve a poner en marcha el reloj y la barra se queda parada
         reloj.Start();
 
-        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | red | sonido | bateria | calendario | avisos | equipo | claude
+        // Para ver un panel sin tocar el ratón: Notch.exe --ver musica | bluetooth | red | sonido | bateria | calendario | avisos | equipo | claude
         if (ver != null && Enum.TryParse(ver, true, out vistaForzada)) abiertoHasta = DateTime.Now.AddSeconds(8);
     }
 
@@ -312,10 +298,10 @@ partial class Notch
     {
         if (oculta)
         {
-            // Una mirada por segundo y nada más, salvo el temporizador
-            if (++tic % 10 != 0) return;
+            // Una mirada por segundo y nada más, salvo el temporizador y los recordatorios
+            if (tic % 10 != 0) return;
             oculta = Win32.PantallaCompleta();
-            if (oculta) { if (finEstudio != null) LeerReloj(); return; }
+            if (oculta) { if (finEstudio != null) LeerReloj(); MirarRecordatorios(); return; }
         }
         if (tic % (animar || vista == Vista.Musica ? 5 : 10) == 0) LeerMusica();
         TicExtras();
@@ -324,15 +310,15 @@ partial class Notch
         if (tic % 80 == 10) { pila.Brillar(); pilaGrande.Brillar(); }
         if (tic % 100 == 0) LeerVolumen(); // por si se escapa algún aviso
         if (tic % 50 == 0) PintarFondo();
-        if (tic % 600 == 0) PintarRed(); // por si se escapa algún aviso
+        if (tic % 600 == 0) { PintarRed(); LeerBluetooth(); } // por si se escapa algún aviso
         if (tic % (animar ? 30 : 100) == 0) LeerAvisos();
         if (tic % (vista == Vista.Equipo ? 20 : animar ? 30 : 100) == 0) LeerEquipo();
-        tic++;
 
         if (!Win32.IsWindow(ventana)) { Reiniciar(); return; } // al caerse el Explorador se lleva las ventanas enganchadas a su barra
         Enganchar();
         bool ver = barra != null && !barra.SeOculta && !(oculta = Win32.PantallaCompleta());
-        if (ver && !win.IsVisible) { Colocar(); win.Show(); winPaneles.Show(); }
+        if (ver && !win.IsVisible) { visto = true; Colocar(); win.Show(); winPaneles.Show(); }
+        else if (!ver && !visto && !oculta && tic > 300) { visto = true; ContarPorQueNoSale(); }
         else if (!ver && win.IsVisible) { Poner(Vista.Nada); win.Hide(); winPaneles.Hide(); Win32.CartelDeWindows(true); }
         espejo.Mostrar(ver && iconosPropios);
         if (!ver) return;
@@ -350,6 +336,19 @@ partial class Notch
         else if (vistaForzada != Vista.Nada) { Poner(vistaForzada); vistaForzada = Vista.Nada; }
     }
 
+    bool visto; // ya ha salido, o ya se ha contado por qué no
+
+    // Si no puede ponerse encima de la barra, quien lo acaba de abrir no vería nada ni tendría dónde cerrarlo
+    void ContarPorQueNoSale()
+    {
+        string porque = barra != null ? Idioma.Tr("Windows esconde sola su barra de tareas, y Notch necesita que esté fija. Se cambia en Configuración, Personalización, Barra de tareas.")
+            : Idioma.Tr("Notch no reconoce la barra de tareas de este PC. Necesita la de Windows 11, sin otros programas que la cambien.");
+        Task.Run(() =>
+        {
+            if (MessageBox.Show(porque + "\n\n" + Idioma.Tr("¿Cerrar Notch? Si no, saldrá en cuanto pueda."), "Notch", MessageBoxButton.YesNo) == MessageBoxResult.Yes) win.Dispatcher.BeginInvoke(new Action(Application.Current.Shutdown));
+        });
+    }
+
     void Enganchar() { Win32.Enganchar(ventana); Win32.Enganchar(ventanaPaneles); }
 
     // Al enchufar un proyector o cambiar la resolución. Windows no le cuenta la escala nueva a un programa ya abierto: hay que volver a abrirlo
@@ -361,9 +360,9 @@ partial class Notch
         despierta.Set();
     }
 
-    void Reiniciar()
+    void Reiniciar(bool conAjustes = false)
     {
-        Process.Start(Assembly.GetExecutingAssembly().Location, finEstudio == null ? "" : "--estudio " + finEstudio.Value.Ticks + " " + descansando);
+        Process.Start(Exe, "--reinicio" + (conAjustes ? " --ajustes" : "") + (finEstudio == null ? "" : " --estudio " + finEstudio.Value.Ticks + " " + descansando));
         Environment.Exit(0);
     }
 
@@ -416,20 +415,25 @@ partial class Notch
         isla.Height = musica.Height;
     }
 
-    // El hueco es el que deja Windows, y lo nuestro puede ocupar más: se juntan los iconos, o se cortaría el de la red contra la flecha
+    // El hueco es el que deja Windows, y lo nuestro puede ocupar más o menos: se juntan o se separan los iconos.
+    // Si no, se cortaría el de la red contra la flecha o quedaría un hueco entre los dos
     void Apretar()
     {
         var fila = ((StackPanel)sistema.Child).Children.OfType<Border>().ToList();
-        var zonasAnchas = fila.Where(z => z.Name != "Escritorio").ToList();
-        double ahora = zonasAnchas[0].Padding.Left;
-        double borde = Borde(fila.Sum(z => z.DesiredSize.Width) - ahora * 2 * zonasAnchas.Count, sistema.Width, zonasAnchas.Count);
-        if (borde != ahora) foreach (var z in zonasAnchas) z.Padding = new Thickness(borde, 0, borde, 0);
+        var bt = zonas[Vista.Bluetooth];
+        var otras = fila.Where(z => z != bt && z.Name != "Escritorio" && z.Visibility == Visibility.Visible).ToList();
+        double contenido = otras.Sum(z => z.Child.DesiredSize.Width + z.Margin.Left + z.Margin.Right), sitio = sistema.Width - El<Border>("Escritorio").Width;
+        double borde = Borde(contenido, sitio, otras.Count), conBluetooth = Borde(contenido + AnchoBluetooth, sitio, otras.Count + 1);
+        bool cabe = bluetooth != null && conBluetooth >= 3;
+        if (cabe) borde = conBluetooth;
+        bt.Visibility = cabe ? Visibility.Visible : Visibility.Collapsed;
+        if (borde != bt.Padding.Left) foreach (var z in otras.Concat(new[] { bt })) z.Padding = new Thickness(borde, 0, borde, 0);
     }
 
-    // Lo que se deja a cada lado de un icono: 5 si cabe, y lo justo si no
+    // Lo que se deja a cada lado de un icono: 8 si cabe, y lo justo si no
     static double Borde(double contenido, double sitio, int cuantas)
     {
-        return Math.Max(0, Math.Min(5, Math.Floor((sitio - contenido) / cuantas) / 2));
+        return Math.Max(0, Math.Min(8, Math.Floor((sitio - contenido) / cuantas) / 2));
     }
 
     void PintarIconos()
@@ -591,6 +595,7 @@ partial class Notch
         if (v == Vista.Avisos) LeerAvisos();
         if (v == Vista.Calendario) { PintarEstudiado(); PintarCitas(); if (DateTime.Now - agendaLeida > TimeSpan.FromMinutes(5)) LeerAgenda(false); }
         if (v == Vista.Equipo) { PintarUsb(); cierres.Clear(); LeerEquipo(); anillosGrandes.Llenar(); }
+        if (v == Vista.Bluetooth) LeerBluetooth();
         if (v == Vista.Red) { LeerRed(); EmpezarVelocidad(); }
         if (v == Vista.Sonido) { LeerSalidas(); LeerMicrofono(); LeerAplicaciones(); }
         if (v == Vista.Bateria) { LeerEnergia(); LeerSalud(); }
@@ -1111,7 +1116,7 @@ partial class Notch
     {
         ImageSource img;
         if (iconosAvisos.TryGetValue(id, out img) && img != null) return Imagen(img);
-        return new TextBlock { Text = "\uEA8F", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 17, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        return new ContentControl { Content = "\uEA8F", ContentTemplate = Aero.Plantilla(), FontSize = 17, Foreground = Gris, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     }
 
     static Image Imagen(ImageSource img)
@@ -1440,7 +1445,7 @@ partial class Notch
         El<TextBlock>("LetraLuego").Text = verso(i + 1);
     }
 
-    bool letraBarra = (int)(Registry.GetValue(ClaveNotch, "LetraBarra", 0) ?? 0) == 1;
+    bool letraBarra = Puesto("LetraBarra");
 
     // El título se queda y lo que se canta va debajo. Entre versos vuelve el artista
     void PintarMini(string verso, bool fijo)
@@ -1579,35 +1584,43 @@ partial class Notch
             && Equipo.Parte(25, 100) == 0.75 && !Equipo.SePuede("svchost", Environment.SystemDirectory + "\\svchost.exe") && !Equipo.SePuede("Notch", "C:\\x\\Notch.exe") && Equipo.SePuede("brave", "C:\\x\\brave.exe") && Equipo.Parte(0, 0) == 0 && Equipo.Gigas(1.5 * (1 << 30)) == "1,5 GB" && Equipo.Gigas(300 * (1 << 20)) == "300 MB"
             && (Anillos.Punto(new Point(0, 0), 10, 0.25) - new Point(10, 0)).Length < 0.001
             && Barra.Tope(454, 1620, Rect.Empty) == 1620 && Barra.Tope(454, 1620, new Rect(1460, 0, 160, 60)) == 1460 && Barra.Tope(1200, 1620, new Rect(0, 0, 160, 60)) == 1620
-            && Borde(150, 211, 5) == 5 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
+            && Borde(150, 211, 5) == 6 && Borde(100, 211, 5) == 8 && Borde(170, 211, 5) == 4 && Borde(230, 211, 5) == 0
             && Idioma.EnIngles(null, "en") && !Idioma.EnIngles(null, "es") && !Idioma.EnIngles("es", "en") && Idioma.EnIngles("en", "es") && Idioma.EnIngles("", "de")
             && Iconos.Prueba() && EsVpn(NetworkInterfaceType.Ppp, "") && EsVpn(NetworkInterfaceType.Tunnel, "WireGuard Tunnel") && !EsVpn(NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection (6) I219-LM")
             && Hueco(new DateTime(2026, 12, 1)) == 1 && Hueco(new DateTime(2026, 11, 1)) == 6;
         return bien && PruebaExtras() && Agenda.Prueba() ? 0 : 1;
     }
 
+    static void Apuntar(Exception e)
+    {
+        var registro = new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "errores.log"));
+        // Un fallo repetido diez veces por segundo llenaría el disco
+        try { if (!registro.Exists || registro.Length < 200000) File.AppendAllText(registro.FullName, DateTime.Now + " " + e + "\r\n\r\n"); }
+        catch (Exception) { } // la carpeta puede ser de solo lectura: un fallo aquí sí cerraría la barra
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Contains("--prueba")) return Prueba();
-        if (args.Length == 2 && args[0] == "--idioma") { Registry.SetValue(ClaveNotch, "Idioma", args[1]); return 0; }
-        if (args.Length == 2 && args[0] == "--ciudad") return PonerCiudad(args[1]);
         using (var turno = new Mutex(false, "NotchMusica"))
+        using (var aviso = new EventWaitHandle(false, EventResetMode.AutoReset, "NotchAjustes"))
         {
-            // Se espera un poco por si la anterior se está cerrando para reiniciarse
-            try { if (!turno.WaitOne(3000)) return 0; } catch (AbandonedMutexException) { }
+            // Se espera un poco por si la anterior se está cerrando para reiniciarse. Si ya está puesta, que enseñe sus ajustes
+            try { if (!turno.WaitOne(args.Length == 0 ? 500 : 3000)) { Win32.AllowSetForegroundWindow(-1); aviso.Set(); return 0; } } catch (AbandonedMutexException) { }
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             // Un fallo suelto no debe dejar sin barra: se apunta y se sigue
             app.DispatcherUnhandledException += (o, e) =>
             {
                 e.Handled = true;
-                var registro = new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "errores.log"));
-                // Un fallo repetido diez veces por segundo llenaría el disco
-                try { if (!registro.Exists || registro.Length < 200000) File.AppendAllText(registro.FullName, DateTime.Now + " " + e.Exception + "\r\n\r\n"); }
-                catch (IOException) { }
+                Apuntar(e.Exception);
             };
             var notch = new Notch(args.Length == 2 && args[0] == "--ver" ? args[1] : null);
-            if (args.Length == 3 && args[0] == "--estudio") { notch.finEstudio = new DateTime(long.Parse(args[1])); notch.descansando = bool.Parse(args[2]); }
+            int estudio = Array.IndexOf(args, "--estudio");
+            if (estudio >= 0) { notch.finEstudio = new DateTime(long.Parse(args[estudio + 1])); notch.descansando = bool.Parse(args[estudio + 2]); }
+            Action abrir = () => app.Dispatcher.BeginInvoke(new Action(notch.AbrirAjustes));
+            ThreadPool.RegisterWaitForSingleObject(aviso, (o, t) => abrir(), null, -1, false);
+            if (args.Contains("--ajustes") || Registry.GetValue(ClaveNotch, "AjustesVistos", null) == null) abrir();
             return app.Run();
         }
     }
@@ -1849,6 +1862,7 @@ static class Win32
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);

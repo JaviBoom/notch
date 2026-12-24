@@ -1,0 +1,31 @@
+name: Algo falla / Something is wrong
+description: Cuenta qué pasa / Tell us what happens
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: Qué pasa y qué esperabas / What happens and what you expected
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versión de Notch / Notch version
+      description: Está arriba en los Ajustes / At the top of the Settings
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versión de Windows / Windows version
+      description: Windows + R, winver
+      placeholder: Windows 11 24H2 (26100.1234)
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Pantallas y escala / Screens and scaling
+      placeholder: 1920x1080, 125 %
+  - type: textarea
+    attributes:
+      label: errores.log
+      description: Está junto a Notch.exe, si existe. Míralo antes de pegarlo, esto es público / Next to Notch.exe, if it exists. Read it before pasting, this is public
+      render: text

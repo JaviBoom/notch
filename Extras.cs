@@ -26,29 +26,12 @@ partial class Notch
         isla.MouseLeftButtonUp += (o, e) => { var que = islaAccion; QuitarIsla(); if (que != null) que(); };
         El<Button>("Encendida").Click += (o, e) => DejarEncendida(encendidaHasta == null);
         El<Button>("Recortar").Click += (o, e) => AbrirWindows("ms-screenclip:");
-        El<MenuItem>("Calendario").IsChecked = EnlaceAgenda() != "";
-        El<MenuItem>("Calendario").Click += (o, e) => { PonerAgenda(El<MenuItem>("Calendario").IsChecked); El<MenuItem>("Calendario").IsChecked = EnlaceAgenda() != ""; };
         VigilarDescargas();
         VigilarUso();
         PrepararMesa();
-        PrepararGitHub();
-        var aero = El<MenuItem>("Aero");
-        aero.IsChecked = Aero.Puesto;
-        aero.Click += (o, e) => { Registry.SetValue(ClaveNotch, "Aero", aero.IsChecked ? 1 : 0); Reiniciar(); };
-        var atajo = El<MenuItem>("Atajo");
-        atajo.IsChecked = (int)(Registry.GetValue(ClaveNotch, "AtajoMicro", 0) ?? 0) == 1 && PonerAtajo(true);
-        atajo.Click += (o, e) =>
-        {
-            if (!PonerAtajo(atajo.IsChecked)) { atajo.IsChecked = false; Avisar("micro", "\uE720", Idioma.Tr("No se puede usar el atajo"), Idioma.Tr("Ctrl+Alt+M ya es de otro programa"), -1, null, 5); }
-            Registry.SetValue(ClaveNotch, "AtajoMicro", atajo.IsChecked ? 1 : 0);
-        };
+        if (Puesto("AtajoMicro")) PonerAtajo(true);
         HwndSource.FromHwnd(ventana).AddHook(MensajeAtajo);
-        var central = El<MenuItem>("Central");
-        central.IsChecked = espejo.CierraCentral = (int)(Registry.GetValue(ClaveNotch, "CierraCentral", 0) ?? 0) == 1;
-        central.Click += (o, e) => { espejo.CierraCentral = central.IsChecked; Registry.SetValue(ClaveNotch, "CierraCentral", central.IsChecked ? 1 : 0); };
-        var opcion = El<MenuItem>("LetraBarra");
-        opcion.IsChecked = letraBarra;
-        opcion.Click += (o, e) => { letraBarra = opcion.IsChecked; Registry.SetValue(ClaveNotch, "LetraBarra", letraBarra ? 1 : 0); };
+        espejo.CierraCentral = Puesto("CierraCentral");
     }
 
     void TicExtras()
@@ -61,7 +44,7 @@ partial class Notch
         if (tic % 3000 == 100) LeerCascos();
         if (tic % 100 == 30) TicAgenda();
         if (tic % 6000 == 600) MirarDisco();
-        if (tic % 30 == 0) { LeerLimites(); MirarClaude(); MirarGitHub(); }
+        if (tic % 30 == 0) { LeerLimites(); MirarClaude(); MirarGitHub(); MirarVersion(); }
         if (tic % 10 == 0 && vista == Vista.Red) LeerVelocidad();
     }
 
@@ -139,7 +122,7 @@ partial class Notch
                     foreach (var p in vivos) p.Dispose();
                     if (vivos.Length == 0) continue;
                     string nombre = null;
-                    try { nombre = FileVersionInfo.GetVersionInfo(ruta).FileDescription; } catch (IOException) { }
+                    try { nombre = FileVersionInfo.GetVersionInfo(ruta).FileDescription; } catch (Exception) { } // sin permiso o ya no está
                     lista.Add(string.IsNullOrWhiteSpace(nombre) ? proceso : nombre.Trim());
                 }
         }
@@ -386,15 +369,17 @@ partial class Notch
         mayusculasAntes = si;
     }
 
-    // ---- El tiempo, de open-meteo.com. Solo si se ha puesto una ciudad: Notch.exe --ciudad "Madrid"
+    // ---- El tiempo, de open-meteo.com. Solo si se ha puesto una ciudad
+
+    static string Ciudad { get { return Registry.GetValue(ClaveNotch, "Ciudad", null) as string ?? ""; } }
 
     DateTime proximoTiempo, ultimoTiempo;
 
     async void LeerTiempo()
     {
         proximoTiempo = DateTime.Now.AddMinutes(1);
-        string ciudad = Registry.GetValue(ClaveNotch, "Ciudad", null) as string, sitio = Registry.GetValue(ClaveNotch, "Sitio", null) as string;
-        if (string.IsNullOrEmpty(ciudad) || string.IsNullOrEmpty(sitio)) { QuitarTiempo(); return; }
+        string ciudad = Ciudad, sitio = Registry.GetValue(ClaveNotch, "Sitio", null) as string;
+        if (ciudad == "" || string.IsNullOrEmpty(sitio)) { QuitarTiempo(); return; }
         try
         {
             var o = JsonObject.Parse(await web.GetStringAsync("https://api.open-meteo.com/v1/forecast?" + sitio + "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&minutely_15=precipitation&forecast_minutely_15=5&timezone=auto&forecast_days=7"));
@@ -462,18 +447,55 @@ partial class Notch
     }
 
     // Con un decimal (unos 10 km) basta: no hace falta mandar el sitio exacto. Vacío la quita
-    static int PonerCiudad(string nombre)
+    static bool PonerCiudad(string nombre)
     {
         try
         {
-            if (nombre.Trim() == "") { Registry.SetValue(ClaveNotch, "Ciudad", ""); return 0; }
-            string texto = Task.Run(() => web.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=1&language=" + Es.TwoLetterISOLanguageName + "&name=" + Uri.EscapeDataString(nombre))).Result;
+            if (nombre.Trim() == "") { Registry.SetValue(ClaveNotch, "Ciudad", ""); return true; }
+            string texto = web.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=1&language=" + Es.TwoLetterISOLanguageName + "&name=" + Uri.EscapeDataString(nombre)).Result;
             var c = JsonObject.Parse(texto).GetNamedArray("results").GetObjectAt(0);
             Registry.SetValue(ClaveNotch, "Sitio", string.Format(CultureInfo.InvariantCulture, "latitude={0:0.0}&longitude={1:0.0}", c.GetNamedNumber("latitude"), c.GetNamedNumber("longitude")));
             Registry.SetValue(ClaveNotch, "Ciudad", c.GetNamedString("name"));
-            return 0;
+            return true;
         }
-        catch (Exception) { return 1; } // sin internet o no existe
+        catch (Exception) { return false; } // sin internet o no existe
+    }
+
+    // ---- Versiones nuevas: una pregunta al día a GitHub, solo si se activa. Cada versión se cuenta una vez
+
+    const string Versiones = "https://github.com/JaviBoom/notch/releases/latest";
+    static readonly Version Mia = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+    bool conVersiones = Puesto("Versiones");
+    DateTime proximaVersion;
+    string versionNueva = ""; // encontrada y sin contar todavía
+
+    async void MirarVersion()
+    {
+        if (!conVersiones) return;
+        if (versionNueva != "" && Avisar("version", "\uE896", Idioma.Tr("Hay una versión nueva"), versionNueva + Idioma.Tr(", pulsa para verla"), -1, null, 10, () => Process.Start(Versiones)))
+        {
+            Registry.SetValue(ClaveNotch, "VersionVista", versionNueva);
+            versionNueva = "";
+        }
+        if (DateTime.Now < proximaVersion) return;
+        proximaVersion = DateTime.Now.AddDays(1);
+        try
+        {
+            var pregunta = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, "https://api.github.com/repos/JaviBoom/notch/releases/latest");
+            pregunta.Headers.Add("User-Agent", "Notch"); // GitHub no contesta sin él
+            using (var r = await web.SendAsync(pregunta))
+            {
+                string ultima = JsonObject.Parse(await r.EnsureSuccessStatusCode().Content.ReadAsStringAsync()).GetNamedString("tag_name");
+                if (conVersiones && EsNueva(ultima, Mia) && ultima != Registry.GetValue(ClaveNotch, "VersionVista", null) as string) versionNueva = ultima;
+            }
+        }
+        catch (Exception) { proximaVersion = DateTime.Now.AddHours(1); } // sin internet
+    }
+
+    static bool EsNueva(string etiqueta, Version mia)
+    {
+        Version v;
+        return Version.TryParse(etiqueta.TrimStart('v'), out v) && v > mia;
     }
 
     // ---- Lo gastado de Claude: la barra de estado de Claude Code deja los límites en un archivo, aquí solo se lee
@@ -669,6 +691,7 @@ partial class Notch
             && Estudiado(dias, new DateTime(2026, 12, 14), new DateTime(2026, 12, 17)) == 75
             && Gastado(37.4, new DateTime(2026, 1, 2), new DateTime(2026, 1, 1)) == 37 && Gastado(90, new DateTime(2026, 1, 1), new DateTime(2026, 1, 2)) == 0 && Gastado(120, null, new DateTime(2026, 1, 1)) == 100
             && CambioLimite(89, 90) == "mucho" && CambioLimite(91, 95) == "" && CambioLimite(92, 0) == "renovado" && CambioLimite(40, 0) == "" && CambioLimite(95, 95) == ""
+            && EsNueva("v0.10.0", new Version("0.9.0.0")) && !EsNueva("v0.9.0", new Version("0.9.0.0")) && !EsNueva("beta", new Version("0.9.0.0"))
             && EsProvisional("C:\\x\\a.CRDOWNLOAD") && !EsProvisional("C:\\x\\a.pdf")
             && SeAbre("a.PDF") && !SeAbre("a.pdf.exe") && !SeAbre("a.lnk")
             && Cielo(0) == Idioma.Tr("Despejado") && Cielo(3) == Idioma.Tr("Nublado") && Cielo(61) == Idioma.Tr("Lluvia") && Cielo(95) == Idioma.Tr("Tormenta") && new[] { 0, 2, 3, 45, 61, 75, 80, 86, 95 }.All(c => Aero.Tiempo(Dibujo(c)) != null && Aero.Tiempo(Dibujo(c, true)) != null);

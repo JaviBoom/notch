@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,13 +15,14 @@ using Microsoft.Win32;
 class Cita { public DateTime Inicio; public bool TodoElDia; public string Titulo; }
 
 // Lee un calendario en formato iCal, el que dan Google y Outlook.
-// ponytail: la zona horaria de las citas que se repiten se toma como la del PC, y no entiende BYSETPOS ("el último día laborable")
+// ponytail: no entiende BYSETPOS ("el último día laborable")
 static class Agenda
 {
     class Suceso
     {
         public string Id = "", Regla, Titulo = Idioma.Tr("(Sin título)");
         public DateTime? Inicio, Sustituye; // Sustituye: es un cambio en un solo día de una cita que se repite
+        public TimeZoneInfo Zona; // en la que está escrito Inicio; null si ya es la del PC
         public bool TodoElDia, Cancelado;
         public readonly HashSet<DateTime> Salvo = new HashSet<DateTime>();
     }
@@ -39,21 +42,21 @@ static class Agenda
             if (dentro > 0) continue;
             var m = Regex.Match(linea, "^([A-Z-]+)((?:;[^:\";]+(?:\"[^\"]*\")?)*):(.*)$");
             if (!m.Success) continue;
-            string valor = m.Groups[3].Value;
+            string valor = m.Groups[3].Value, zona = Regex.Match(m.Groups[2].Value, "TZID=\"?([^\";]+)").Groups[1].Value;
             switch (m.Groups[1].Value)
             {
                 case "UID": s.Id = valor; break;
                 case "SUMMARY": if (valor != "") s.Titulo = Regex.Replace(valor, @"\\(.)", x => x.Groups[1].Value.ToLower() == "n" ? " " : x.Groups[1].Value); break;
                 case "STATUS": s.Cancelado = valor == "CANCELLED"; break;
                 case "RRULE": s.Regla = valor; break;
-                case "DTSTART": s.Inicio = Fecha(valor); s.TodoElDia = valor.Length == 8; break;
-                case "RECURRENCE-ID": s.Sustituye = Fecha(valor); break;
-                case "EXDATE": foreach (var f in valor.Split(',').Select(Fecha)) if (f != null) s.Salvo.Add(f.Value); break;
+                case "DTSTART": s.Inicio = Fecha(valor); s.TodoElDia = valor.Length == 8; s.Zona = s.TodoElDia || valor.EndsWith("Z") ? null : Zona(zona); break;
+                case "RECURRENCE-ID": s.Sustituye = Fecha(valor); if (s.Sustituye != null) s.Sustituye = Aqui(s.Sustituye.Value, valor.EndsWith("Z") ? null : Zona(zona)); break;
+                case "EXDATE": foreach (var f in valor.Split(',').Select(Fecha)) if (f != null) s.Salvo.Add(Aqui(f.Value, valor.EndsWith("Z") ? null : Zona(zona))); break;
             }
         }
         var cambios = new HashSet<string>(todos.Where(x => x.Sustituye != null).Select(x => x.Id + x.Sustituye.Value.Ticks));
         return todos.Where(x => !x.Cancelado)
-            .SelectMany(x => Veces(x, hasta).Where(f => f >= desde && f < hasta && !x.Salvo.Contains(f) && (x.Sustituye != null || !cambios.Contains(x.Id + f.Ticks)))
+            .SelectMany(x => Repetida(x, hasta.AddDays(2)).Select(f => Aqui(f, x.Zona)).Where(f => f >= desde && f < hasta && !x.Salvo.Contains(f) && (x.Sustituye != null || !cambios.Contains(x.Id + f.Ticks)))
                 .Select(f => new Cita { Inicio = f, TodoElDia = x.TodoElDia, Titulo = x.Titulo }))
             .OrderBy(c => c.Inicio).ToList();
     }
@@ -65,6 +68,37 @@ static class Agenda
         return v.EndsWith("Z") ? DateTime.SpecifyKind(f, DateTimeKind.Utc).ToLocalTime() : f;
     }
 
+    [DllImport("icu.dll", CharSet = CharSet.Unicode)] static extern int ucal_getWindowsTimeZoneID(string id, int largo, StringBuilder windows, int cabe, out int error);
+
+    // Google escribe "America/New_York" y Outlook "Eastern Standard Time": .NET solo conoce los segundos. null: la del PC o una desconocida
+    static TimeZoneInfo Zona(string id)
+    {
+        if (id == "") return null;
+        try
+        {
+            var windows = new StringBuilder(128);
+            int error;
+            ucal_getWindowsTimeZoneID(id, -1, windows, windows.Capacity, out error);
+            var zona = TimeZoneInfo.FindSystemTimeZoneById(windows.Length > 0 ? windows.ToString() : id);
+            return zona.Id == TimeZoneInfo.Local.Id ? null : zona;
+        }
+        catch (Exception) { return null; }
+    }
+
+    // A la hora del PC. La hora que se salta al entrar el verano no existe: vale la siguiente
+    static DateTime Aqui(DateTime f, TimeZoneInfo zona)
+    {
+        return zona == null ? f : TimeZoneInfo.ConvertTime(zona.IsInvalidTime(f) ? f.AddHours(1) : f, zona, TimeZoneInfo.Local);
+    }
+
+    // Una regla mal escrita deja fuera esa cita, no el calendario entero
+    static List<DateTime> Repetida(Suceso s, DateTime hasta)
+    {
+        try { return Veces(s, hasta).ToList(); }
+        catch (FormatException) { return new List<DateTime>(); }
+        catch (OverflowException) { return new List<DateTime>(); }
+    }
+
     // Día a día desde la primera vez: es lo más simple y sale bien la cuenta de repeticiones
     static IEnumerable<DateTime> Veces(Suceso s, DateTime hasta)
     {
@@ -74,6 +108,7 @@ static class Agenda
         string v;
         int cada = regla.TryGetValue("INTERVAL", out v) ? Math.Max(1, int.Parse(v)) : 1, quedan = regla.TryGetValue("COUNT", out v) ? int.Parse(v) : int.MaxValue;
         DateTime? fin = regla.TryGetValue("UNTIL", out v) ? Fecha(v) : null;
+        if (fin != null && s.Zona != null && v.EndsWith("Z")) fin = TimeZoneInfo.ConvertTime(fin.Value, s.Zona);
         if (fin != null && v.Length == 8) fin = fin.Value.AddDays(1).AddTicks(-1); // ese día entra entero
         var dias = regla.TryGetValue("BYDAY", out v) ? v.Split(',') : new string[0];
         var numeros = regla.TryGetValue("BYMONTHDAY", out v) ? v.Split(',').Select(int.Parse).ToArray() : new int[0];
@@ -113,9 +148,11 @@ static class Agenda
             + cita("UID:a\r\nRECURRENCE-ID;TZID=Europe/Madrid:20261210T090000\r\nDTSTART;TZID=Europe/Madrid:20261211T100000\r\nSUMMARY:Movi\r\n da")
             + cita("UID:b\r\nDTSTART;VALUE=DATE:20200131\r\nRRULE:FREQ=MONTHLY;BYDAY=-1TH\r\nSUMMARY:Ultimo")
             + cita("UID:c\r\nDTSTART:20261202T080000Z\r\nRRULE:FREQ=DAILY;INTERVAL=2;COUNT=2\r\nSUMMARY:Dos")
-            + cita("UID:d\r\nDTSTART;VALUE=DATE:20261205\r\nSTATUS:CANCELLED\r\nSUMMARY:Nada");
+            + cita("UID:d\r\nDTSTART;VALUE=DATE:20261205\r\nSTATUS:CANCELLED\r\nSUMMARY:Nada")
+            + cita("UID:e\r\nDTSTART:20261203T080000Z\r\nRRULE:FREQ=DAILY;COUNT=x\r\nSUMMARY:Rota")
+            + cita("UID:f\r\nDTSTART;TZID=Asia/Tokyo:20261202T050000\r\nRRULE:FREQ=DAILY;UNTIL=20261203T200000Z\r\nEXDATE;TZID=Tokyo Standard Time:20261203T050000\r\nSUMMARY:Tokio");
         string sale = string.Join(" ", Leer(ics, new DateTime(2026, 12, 1), new DateTime(2027, 1, 1)).Select(c => c.Inicio.Day + c.Titulo));
-        return sale == "1C, uno 2Dos 3C, uno 4Dos 11Movida 15C, uno 17C, uno 31Ultimo";
+        return sale == "1C, uno 1Tokio 2Dos 3C, uno 3Tokio 4Dos 11Movida 15C, uno 17C, uno 31Ultimo";
     }
 }
 
@@ -129,23 +166,19 @@ partial class Notch
 
     static string EnlaceAgenda() { return Registry.GetValue(ClaveNotch, "Agenda", null) as string ?? ""; }
 
-    // El enlace se coge del portapapeles: es secreto, y así no hay que escribirlo en ningún sitio
-    void PonerAgenda(bool si)
+    static bool EsAgenda(string enlace)
     {
-        string enlace = "";
-        if (si)
-        {
-            try { enlace = Clipboard.GetText().Trim(); } catch (System.Runtime.InteropServices.ExternalException) { } // lo está usando otro programa
-            Uri u;
-            if (!Uri.TryCreate(enlace, UriKind.Absolute, out u) || u.Scheme != "https" || !u.AbsolutePath.EndsWith(".ics"))
-            {
-                Avisar("agenda", "\uE787", Idioma.Tr("Copia antes el enlace"), Idioma.Tr("La dirección secreta iCal de Google"), -1, null, 5);
-                return;
-            }
-        }
+        Uri u;
+        return Uri.TryCreate(enlace, UriKind.Absolute, out u) && u.Scheme == "https" && u.AbsolutePath.EndsWith(".ics");
+    }
+
+    // Vacío lo quita
+    void PonerAgenda(string enlace)
+    {
         Registry.SetValue(ClaveNotch, "Agenda", enlace);
         citas = new List<Cita>();
         PintarCitas();
+        if (ajustes != null) Aj<Button>("QuitarAgenda").IsEnabled = enlace != "";
         LeerAgenda(true);
     }
 
@@ -163,10 +196,11 @@ partial class Notch
             if (enlace != EnlaceAgenda()) return; // lo han quitado mientras tanto
             citas = leidas;
             PintarCitas();
-            if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("Calendario puesto"), citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"), -1, null, 4);
+            if (contarlo) Contar(Idioma.Tr("Calendario puesto: ") + citas.Count(c => c.Inicio >= hoy) + Idioma.Tr(" citas en los próximos 4 meses"));
         }
-        catch (Exception) { if (contarlo) Avisar("agenda", "\uE787", Idioma.Tr("No se puede leer el calendario"), Idioma.Tr("Mira el enlace o la conexión"), -1, null, 5); }
+        catch (Exception) { if (contarlo && enlace == EnlaceAgenda()) Contar(Idioma.Tr("No se puede leer el calendario. Mira el enlace o la conexión")); }
         finally { leyendoAgenda = false; }
+        if (enlace != EnlaceAgenda()) LeerAgenda(true); // lo han cambiado mientras se leía el otro
     }
 
     void TicAgenda()

@@ -1,4 +1,5 @@
-# Compila en una máquina limpia de GitHub y pasa la prueba. El exe queda para bajarlo en la propia ejecución
+# Compila en una máquina limpia de GitHub y pasa la prueba. El exe queda para bajarlo en la propia ejecución.
+# Con una etiqueta v1.2.3 publica además la versión, con el zip hecho aquí
 name: Compilar
 on:
   push:
@@ -20,3 +21,27 @@ jobs:
           name: Notch
           path: Notch.exe
           if-no-files-found: error
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: compilar
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Notch
+      - shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $delExe = (Get-Item Notch.exe).VersionInfo.FileVersion
+          if ($delExe -ne "$version.0" -and $delExe -ne $version) { throw "La etiqueta dice $version y Notch.exe, $delExe" }
+          Compress-Archive Notch.exe, LICENSE "Notch-$version.zip"
+          $suma = (Get-FileHash "Notch-$version.zip" -Algorithm SHA256).Hash.ToLower()
+          "SHA-256: ``$suma``" | Out-File notas.md -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME "Notch-$version.zip" --title $env:GITHUB_REF_NAME --generate-notes --notes-file notas.md
+          if ($LASTEXITCODE) { exit 1 }

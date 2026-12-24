@@ -36,9 +36,6 @@ partial class Notch
         dejados.AddRange(LeerLineas("archivos.txt").Where(r => File.Exists(r) || Directory.Exists(r)));
         notas.AddRange(LeerLineas("notas.txt").Select(DeLinea).Where(n => n != null));
 
-        var opcion = El<MenuItem>("Mesa");
-        opcion.IsChecked = conMesa;
-        opcion.Click += (o, e) => { conMesa = opcion.IsChecked; Registry.SetValue(ClaveNotch, "Mesa", conMesa ? 1 : 0); EscucharPapeles(); };
         EscucharPapeles();
         HwndSource.FromHwnd(ventana).AddHook(MensajePapeles);
 
@@ -248,7 +245,7 @@ partial class Notch
                 }
             }
         }
-        catch (Exception) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), "Prueba con un trozo más pequeño", -1, null, 4); } // demasiado grande o a medias
+        catch (Exception) { Avisar("texto", "\uE8D2", Idioma.Tr("No se puede leer"), Idioma.Tr("Prueba con un trozo más pequeño"), -1, null, 4); } // demasiado grande o a medias
     }
 
     // ---- Notas y recordatorios
@@ -272,12 +269,15 @@ partial class Notch
         return new Nota { Texto = texto };
     }
 
+    Nota sonado;
+
     void MirarRecordatorios()
     {
         var toca = notas.Where(n => n.Cuando != DateTime.MinValue && n.Cuando <= DateTime.Now).OrderBy(n => n.Cuando).FirstOrDefault();
         if (toca == null || islaQue == "recordatorio") return; // de uno en uno
+        // Suena a su hora aunque no se vea, que es cuando más falta hace: a pantalla completa o sin sitio en la barra
+        if (toca != sonado) { sonado = toca; System.Media.SystemSounds.Asterisk.Play(); }
         if (!Avisar("recordatorio", "\uEA8F", toca.Texto, Idioma.Tr("Recordatorio de las ") + toca.Cuando.ToString("H:mm", Es), -1, null, 12, () => { })) return; // no hay sitio: se prueba otra vez en un segundo
-        System.Media.SystemSounds.Asterisk.Play();
         notas.Remove(toca);
         GuardarNotas();
         if (vista == Vista.Mesa) PintarMesa();
