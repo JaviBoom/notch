@@ -298,10 +298,10 @@ partial class Notch
     {
         if (oculta)
         {
-            // Una mirada por segundo y nada más, salvo el temporizador
+            // Una mirada por segundo y nada más, salvo el temporizador y los recordatorios
             if (tic % 10 != 0) return;
             oculta = Win32.PantallaCompleta();
-            if (oculta) { if (finEstudio != null) LeerReloj(); return; }
+            if (oculta) { if (finEstudio != null) LeerReloj(); MirarRecordatorios(); return; }
         }
         if (tic % (animar || vista == Vista.Musica ? 5 : 10) == 0) LeerMusica();
         TicExtras();

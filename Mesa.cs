@@ -269,12 +269,15 @@ partial class Notch
         return new Nota { Texto = texto };
     }
 
+    Nota sonado;
+
     void MirarRecordatorios()
     {
         var toca = notas.Where(n => n.Cuando != DateTime.MinValue && n.Cuando <= DateTime.Now).OrderBy(n => n.Cuando).FirstOrDefault();
         if (toca == null || islaQue == "recordatorio") return; // de uno en uno
+        // Suena a su hora aunque no se vea, que es cuando más falta hace: a pantalla completa o sin sitio en la barra
+        if (toca != sonado) { sonado = toca; System.Media.SystemSounds.Asterisk.Play(); }
         if (!Avisar("recordatorio", "\uEA8F", toca.Texto, Idioma.Tr("Recordatorio de las ") + toca.Cuando.ToString("H:mm", Es), -1, null, 12, () => { })) return; // no hay sitio: se prueba otra vez en un segundo
-        System.Media.SystemSounds.Asterisk.Play();
         notas.Remove(toca);
         GuardarNotas();
         if (vista == Vista.Mesa) PintarMesa();
