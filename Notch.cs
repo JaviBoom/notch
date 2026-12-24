@@ -1646,7 +1646,12 @@ class Barra
             var botones = todo.Where(e => e != widgets).Where(e => e.Clase == "ToggleButton" || e.Clase.StartsWith("Taskbar.TaskListButton")).Select(e => e.Boton).ToList();
             // La red va justo a la izquierda del volumen, y el reloj es lo último
             int volumen = bandeja.FindIndex(e => e.Clase == "SystemTray.OmniButtonCenter");
-            var reloj = bandeja.Last(e => e.Clase == "SystemTray.OmniButton");
+            var reloj = bandeja.LastOrDefault(e => e.Clase == "SystemTray.OmniButton");
+            // Sin batería (sobremesa) Windows pone la red suelta y el reloj entre el volumen y los avisos, con otras clases:
+            // el reloj es el botón redondeado más ancho (lleva la fecha) y el volumen, el de su izquierda
+            if (reloj == null) reloj = bandeja.Where(e => e.Clase.StartsWith("SystemTray.OmniButton")).OrderByDescending(e => e.Boton.Caja.Width).FirstOrDefault();
+            if (reloj == null) return null;
+            if (volumen < 0) volumen = bandeja.IndexOf(reloj) - 1;
             var escritorio = bandeja.LastOrDefault(e => e.Clase == "SystemTray.ShowDesktopButton");
             if (volumen < 1) return null;
             return new Barra
