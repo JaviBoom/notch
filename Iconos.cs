@@ -133,6 +133,8 @@ class Iconos
             var relleno = new LinearGradientBrush(colores[i], colores[i + 1], 0);
             double izq = x.Caja.Left * f, ancho = x.Caja.Width * f;
             var dibujo = Dibujo(x.Id, x.Nombre, f);
+            // La búsqueda puesta como cuadro (no solo la lupa): una lupa suelta en medio dejaba un hueco a cada lado
+            if (x.Id == "SearchButton" && x.Caja.Width > x.Caja.Height * 2) dibujo = null;
             if (dibujo == null) { antes = izq + ancho; continue; } // sin icono: se deja ver el de Windows
 
             // Cada celda tapa también el hueco que la separa de la anterior
