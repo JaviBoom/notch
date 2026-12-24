@@ -13,10 +13,15 @@ Barra de tareas propia para Windows 11, puesta encima de la de verdad. WPF en C#
   - Bluetooth (`Bluetooth.cs`): icono a la izquierda de la red con su panel. Solo sale si el PC tiene y cabe dejando 3 puntos a cada lado de cada icono; atenuado si está apagado. En el sobremesa cabe porque no hay batería, y de paso llena el hueco que quedaba junto a los iconos ocultos. Sin Bluetooth, `Apretar` separa los iconos hasta 8 puntos. Visto apagado; encendido y con aparatos conectados, sin probar.
   - Recordatorios: suenan a su hora también a pantalla completa o sin sitio en la barra, y salen escritos en cuanto se puede. Probado simulando la pantalla completa.
   - Calendario: `TZID` se traduce con la tabla de Windows (`icu.dll`). Las citas que se repiten se cuentan en su zona y luego se pasan a la del PC. Probado con una de Tokio inventada.
-  - Publicar: cambiar `AssemblyVersion`, y subir la etiqueta `v0.23.0`. GitHub compila, hace el zip y crea la versión.
+  - Publicar: cambiar `AssemblyVersion`, pasar a `main` y subir la etiqueta `vX.Y.Z`. GitHub compila, hace el zip y crea la versión. Probado con la v0.23.0.
   - Para probar sin cerrar la barra puesta: una copia con otro `Mutex`, otro evento, otra clave de registro y otra `CarpetaMesa`. La clave Run es la misma: no tocar ahí «Abrir al encender el PC».
 
-- Brillo de monitores externos, en `main` después de la v0.23.0: por el cable (DDC/CI, `Pantalla.Monitor`), solo el monitor principal y si lo tiene activado. Probado con el LG del sobremesa. Sin batería, el brillo, «No apagar la pantalla» y la luz nocturna salen en el panel del equipo (`PantallaAlEquipo`).
+- Dónde se quedó (24 dic por la noche): v0.23.0 publicada y en `main`. La rama `brillo-monitor` está subida, probada y puesta en el sobremesa, sin fusionar ni publicar; el número de versión sigue en 0.23.0. En el portátil falta poner la v0.23.0.
+- Lo siguiente, por orden:
+  1. Por qué crece la memoria (issue #6): 97 a 132 MB en 40 minutos, y es memoria nativa, no de .NET. Empezar por ahí.
+  2. Fusionar `brillo-monitor`, subir `AssemblyVersion` y publicar.
+  3. Que Javier mire: un juego de verdad a pantalla completa, y el Bluetooth encendido con aparatos conectados.
+- Brillo de monitores externos (rama `brillo-monitor`): por el cable (DDC/CI, `Pantalla.Monitor`), solo el monitor principal y si lo tiene activado. Probado con el LG del sobremesa. Sin batería, el brillo, «No apagar la pantalla» y la luz nocturna salen en el panel del equipo (`PantallaAlEquipo`).
 - Las notas de cada versión se escriben a mano después de publicar (`gh release edit`): la automática solo pone el SHA-256.
 
 - Pasó de ser un notch arriba a ir en la barra de tareas, porque arriba tapaba las pestañas. El notch de arriba es la versión 0.4.0 del historial.
